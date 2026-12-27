@@ -1,16 +1,43 @@
-import { Route, Routes } from 'react-router-dom'
+import { lazy } from 'react'
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Layout } from '@/components/layout'
+import { Empty, Failure, Loading } from '@/components/feedback'
 import { DiscoverPage } from '@/pages/discover'
-import { RestaurantPage } from '@/pages/restaurant'
-import { PendingPage } from '@/pages/pending'
+import { useSession } from '@/lib/session'
+
+const RestaurantPage = lazy(() => import('@/pages/restaurant'))
+const AuthPage = lazy(() => import('@/pages/auth'))
+const CartPage = lazy(() => import('@/pages/cart'))
+
+function ProtectedRoute() {
+  const { cart } = useSession()
+  const { pathname, search } = useLocation()
+  if (cart.isPending) return <Loading />
+  if (cart.isError) return <Failure error={cart.error} retry={cart.refetch} />
+  if (!cart.data) return <Navigate replace to={'/login?redirect=' + encodeURIComponent(pathname + search)} />
+  return <Outlet />
+}
+
 export default function App() {
-  return <Routes><Route element={<Layout/>}><Route index element={<DiscoverPage/>}/><Route path="restaurants/:id" element={<RestaurantPage/>}/>
-    <Route path="saved" element={<PendingPage title="Saved restaurants" detail="Add the course favorites interaction here."/>}/>
-    <Route path="login" element={<PendingPage title="Sign in" detail="Connect Spring Security session login and the course SessionProvider."/>}/>
-    <Route path="signup" element={<PendingPage title="Create an account" detail="Add validated registration and the /signup endpoint."/>}/>
-    <Route path="cart" element={<PendingPage title="Your cart" detail="Implement the customer-scoped cart service, then connect TanStack Query mutations."/>}/>
-    <Route path="checkout" element={<PendingPage title="Checkout" detail="Connect the course /cart/checkout endpoint after authentication and cart integration."/>}/>
-    <Route path="order-confirmation" element={<PendingPage title="Order confirmation" detail="Only show a receipt after a verified successful operation."/>}/>
-    <Route path="*" element={<PendingPage title="Page not found" detail="This route is not part of the project yet."/>}/>
-  </Route></Routes>
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<DiscoverPage />} />
+        <Route path="saved" element={<DiscoverPage savedOnly />} />
+        <Route path="restaurants/:id" element={<RestaurantPage />} />
+        <Route path="login" element={<AuthPage key="login" />} />
+        <Route path="signup" element={<AuthPage key="signup" signup />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="cart" element={<CartPage key="cart" mode="cart" />} />
+          <Route path="checkout" element={<CartPage key="checkout" mode="checkout" />} />
+          <Route path="order-confirmation" element={<CartPage key="receipt" mode="receipt" />} />
+        </Route>
+        <Route path="*" element={
+          <Empty title="404 · Page not found" detail="We couldn’t find that page.">
+            <Link className="button" to="/">Browse restaurants</Link>
+          </Empty>
+        } />
+      </Route>
+    </Routes>
+  )
 }

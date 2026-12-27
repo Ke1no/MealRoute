@@ -1,29 +1,86 @@
 import type { Restaurant, MenuItem, Cart, Credentials, SignupInput } from './types'
+
 export class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message); this.name = 'ApiError' }
+  constructor(message: string, public status: number) {
+    super(message)
+    this.name = 'ApiError'
+  }
 }
+
 const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-async function request<T>(path: string, options: RequestInit = {}, json = true): Promise<T> {
+
+function explain(status: number, path: string) {
+  if (status === 401) return path === '/login'
+    ? 'The email or password is incorrect.'
+    : 'Please sign in again to continue.'
+  if (status === 403) return 'Your session changed. Refresh the page and try again.'
+  if (status === 409 && path === '/signup') return 'An account with this email already exists.'
+  if (status === 400 && path === '/signup') return 'Please check your email, name and password.'
+  if (status === 404) return 'This item is no longer available.'
+  if (status === 429) return 'Too many attempts. Please wait a moment.'
+  return 'MealRoute could not complete this request. Please try again.'
+}
+
+async function request(path: string, options: RequestInit): Promise<Response> {
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
-  // Session integration will obtain this cookie from a server CSRF bootstrap endpoint.
-  const csrf = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))?.slice(11)
-  if (csrf && options.method && options.method !== 'GET') headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf))
-  const response = await fetch(`${base}${path}`, { ...options, headers, credentials: 'include', signal: options.signal ?? AbortSignal.timeout(15000) })
-  if (!response.ok) throw new ApiError(response.status === 401 ? 'Sign in required; authentication integration is pending.' : `Request failed (${response.status})`, response.status)
-  if (response.redirected && new URL(response.url).pathname.endsWith('/login')) throw new ApiError('Sign in required.', 401)
-  if (!json) return undefined as T
-  if (!response.headers.get('content-type')?.includes('application/json')) throw new ApiError('Expected a JSON API response.', 502)
-  return response.json() as Promise<T>
+  let response: Response
+  try {
+    const timeout = AbortSignal.timeout(15_000)
+    response = await fetch(base + path, {
+      ...options,
+      headers,
+      credentials: 'include',
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+    })
+  } catch {
+    throw new ApiError('Could not reach MealRoute. Check your connection and try again.', 0)
+  }
+  if (response.redirected) throw new ApiError(explain(401, path), 401)
+  if (!response.ok) throw new ApiError(explain(response.status, path), response.status)
+  return response
 }
+
+async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await request(path, { signal, cache: 'no-store' })
+  try {
+    if (!response.headers.get('Content-Type')?.includes('application/json')) throw new Error()
+    return await response.json() as T
+  } catch {
+    throw new ApiError('Unexpected response from MealRoute. Please try again.', 502)
+  }
+}
+
+async function csrf(refresh: boolean) {
+  const cookie = document.cookie.split('; ').find(field => field.startsWith('XSRF-TOKEN='))
+  if (cookie && !refresh) return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length))
+  return (await read<{ token: string }>('/csrf')).token
+}
+
+async function write(path: string, body?: URLSearchParams | object, method = 'POST') {
+  const form = body instanceof URLSearchParams
+  const headers = new Headers()
+  if (body && !form) headers.set('Content-Type', 'application/json')
+  // Login and logout rotate the token. Only retry explicit CSRF rejections.
+  for (const retry of [false, true]) {
+    headers.set('X-XSRF-TOKEN', await csrf(retry))
+    try {
+      await request(path, { method, headers, body: form ? body : JSON.stringify(body) })
+      return
+    } catch (error) {
+      if (retry || !(error instanceof ApiError && error.status === 403)) throw error
+    }
+  }
+}
+
 export const api = {
-  getRestaurants: () => request<Restaurant[]>('/restaurants/menu'),
-  getMenus: (id: number) => request<MenuItem[]>(`/restaurant/${id}/menu`),
-  getCart: () => request<Cart>('/cart'),
-  // Prepared contracts only: these backend operations are not implemented yet.
-  login: (input: Credentials) => request<void>('/login', { method: 'POST', body: new URLSearchParams({ username: input.username, password: input.password }) }, false),
-  signup: (input: SignupInput) => request<void>('/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }, false),
-  logout: () => request<void>('/logout', { method: 'POST' }, false),
-  addItemToCart: (id: number) => request<void>('/cart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ menu_id: id }) }, false),
-  checkout: () => request<void>('/cart/checkout', { method: 'POST' }, false),
+  getRestaurants: (signal?: AbortSignal) => read<Restaurant[]>('/restaurants/menu', signal),
+  getMenus: (id: number, signal?: AbortSignal) => read<MenuItem[]>('/restaurant/' + id + '/menu', signal),
+  getCart: (signal?: AbortSignal) => read<Cart>('/cart', signal),
+  login: ({ username, password }: Credentials) => write('/login', new URLSearchParams({ username, password })),
+  signup: (input: SignupInput) => write('/signup', input),
+  logout: () => write('/logout'),
+  addItemToCart: (id: number) => write('/cart', { menu_id: id }),
+  removeItem: (id: number) => write('/cart/' + id, undefined, 'DELETE'),
+  checkout: () => write('/cart/checkout'),
 }

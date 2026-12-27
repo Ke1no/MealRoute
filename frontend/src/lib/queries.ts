@@ -1,5 +1,54 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from './api'
-const retry = (count: number, error: Error) => !(error instanceof ApiError && error.status < 500) && count < 1
-export function useRestaurants() { return useQuery({ queryKey: ['restaurants'], queryFn: api.getRestaurants, staleTime: 300000, retry }) }
-export function useMenu(id: number) { return useQuery({ queryKey: ['menu', id], queryFn: () => api.getMenus(id), enabled: Number.isSafeInteger(id) && id > 0, retry }) }
+import { sessionKey } from './storage'
+
+export function useRestaurants() {
+  return useQuery({
+    queryKey: ['restaurants'],
+    queryFn: ({ signal }) => api.getRestaurants(signal),
+    staleTime: 60_000,
+  })
+}
+
+export function useMenus(id: number) {
+  return useQuery({
+    queryKey: ['menus', id],
+    queryFn: ({ signal }) => api.getMenus(id, signal),
+    enabled: Number.isSafeInteger(id) && id > 0,
+    staleTime: 60_000,
+  })
+}
+
+export async function verifySession(signal?: AbortSignal) {
+  try {
+    return await api.getCart(signal)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
+}
+
+export const cartKey = (epoch: string) => ['cart', epoch] as const
+
+export function useCartMutation<T>(perform: (input: T) => Promise<void>) {
+  const client = useQueryClient()
+  const epoch = sessionKey.useValue()
+  return useMutation({
+    mutationKey: ['cart-write', epoch],
+    mutationFn: async (input: T) => {
+      if (epoch !== sessionKey.get()) throw new Error('Your session changed. Please try again.')
+      await perform(input)
+    },
+    retry: false,
+    onSettled: async (_, error) => {
+      if (epoch !== sessionKey.get()) return
+      const queryKey = cartKey(epoch)
+      if (error instanceof ApiError && error.status === 401) {
+        await client.cancelQueries({ queryKey })
+        client.setQueryData(queryKey, null)
+      } else {
+        await client.invalidateQueries({ queryKey })
+      }
+    },
+  })
+}

@@ -1,2 +1,6 @@
 package com.laioffer.onlineorder.model;
-public record CartDto(Long id, Double totalPrice, java.util.List<OrderItemDto> orderItems) {}
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record CartDto(Long id, BigDecimal totalPrice, List<OrderItemDto> orderItems) {}

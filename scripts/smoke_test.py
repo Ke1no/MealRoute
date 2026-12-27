@@ -1,63 +1,169 @@
-"""Run after ./gradlew test bootJar; requires Python 3 and Java 21 on PATH."""
-import json
-import os
-from pathlib import Path
-import shutil
-import socket
-import subprocess
-import tempfile
-import time
-import urllib.error
-import urllib.request
+"""HTTP contract tests for an isolated MealRoute app with a seeded test database.
 
-root = Path(__file__).resolve().parents[1]
-jars = list((root / 'backend/build/libs').glob('*.jar'))
-jars = [jar for jar in jars if not jar.name.endswith('-plain.jar')]
-if len(jars) != 1:
-    raise SystemExit('Build exactly one executable JAR with ./gradlew clean test bootJar first.')
-java = str(Path(os.environ['JAVA_HOME']) / 'bin/java') if os.environ.get('JAVA_HOME') else shutil.which('java')
-if not java:
-    raise SystemExit('Java 21 is required.')
-with socket.socket() as listener:
-    listener.bind(('127.0.0.1', 0))
-    port = listener.getsockname()[1]
-base = f'http://127.0.0.1:{port}'
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-with tempfile.TemporaryFile(mode='w+') as log:
-    server = subprocess.Popen([java, '-jar', str(jars[0]), f'--server.port={port}'], stdout=log, stderr=log)
-    try:
-        for attempt in range(100):
-            try:
-                with opener.open(base + '/health', timeout=1) as response:
-                    assert json.load(response)['mode'] == 'scaffold-fixtures'
-                break
-            except (urllib.error.URLError, ConnectionError):
-                if server.poll() is not None:
-                    raise RuntimeError('Server exited before becoming ready')
-                time.sleep(.25)
-        else:
-            raise RuntimeError('Server startup timed out')
-        with opener.open(base + '/restaurants/menu', timeout=5) as response:
-            restaurants = json.load(response)
-            assert len(restaurants) == 2 and 'menu_items' in restaurants[0] and 'image_url' in restaurants[0]
-        with opener.open(base + '/restaurant/1/menu', timeout=5) as response:
-            assert len(json.load(response)) == 2
-        for path, expected in [('/cart', 401), ('/restaurant/999/menu', 404)]:
-            try:
-                opener.open(base + path, timeout=5)
-            except urllib.error.HTTPError as error:
-                assert error.code == expected, (path, error.code, expected)
-            else:
-                raise AssertionError(f'{path} must return {expected}')
-        print('PASS: startup, public menus, snake_case JSON, cart 401, missing restaurant 404')
-    except Exception:
-        log.seek(0)
-        print(log.read())
-        raise
-    finally:
-        server.terminate()
+Start the server first. This creates two unique customers and exercises real cart
+writes. Never point it at production. Python 3.10+, no third-party packages.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+from copy import copy
+from decimal import Decimal
+from http.cookiejar import CookieJar
+import json
+import secrets
+import sys
+from threading import Barrier
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, Request, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    # A successful-looking HTML login redirect must not pass an API assertion.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class Client:
+    def __init__(self, base):
+        self.base = base.rstrip("/")
+        self.cookies = CookieJar()
+        self.opener = build_opener(HTTPCookieProcessor(self.cookies), NoRedirect())
+        self.token = None
+
+    def request(self, method, path, payload=None, *, status=200, csrf=True):
+        headers = {"Accept": "application/json"}
+        body = None
+        if method != "GET":
+            if csrf and not self.token:
+                self.token = self.request("GET", "/csrf")["token"]
+            if csrf:
+                headers["X-XSRF-TOKEN"] = self.token
+            if path == "/login":
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                body = urlencode(payload).encode()
+            elif payload is not None:
+                headers["Content-Type"] = "application/json"
+                body = json.dumps(payload).encode()
+        req = Request(self.base + path, data=body, method=method, headers=headers)
         try:
-            server.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait()
+            response = self.opener.open(req, timeout=10)
+        except HTTPError as error:
+            response = error
+        with response:
+            if response.status != status:
+                raise AssertionError(f"{method} {path} returned {response.status}, expected {status}")
+            if path in ("/login", "/logout"):
+                self.token = None
+            if method == "GET" and status == 200:
+                return json.load(response, parse_float=Decimal)
+
+    def duplicate_session(self):
+        # Each worker owns a cookie jar but represents the same browser session.
+        client = Client(self.base)
+        client.token = self.token
+        for cookie in self.cookies:
+            client.cookies.set_cookie(copy(cookie))
+        return client
+
+
+def wait_until_ready(client):
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            health = client.request("GET", "/health")
+            assert health["status"] == "ok", health
+            return
+        except (URLError, ConnectionError, TimeoutError):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("MealRoute did not become ready within 60 seconds")
+            time.sleep(0.5)
+
+
+def register(client):
+    email = f"smoke-{secrets.token_hex(6)}@example.com"
+    password = secrets.token_urlsafe(18)
+    user = {"first_name": "Test", "last_name": "Customer", "email": email, "password": password}
+    client.request("POST", "/signup", {**user, "password": "short"}, status=400)
+    client.request("POST", "/signup", user, status=201)
+    client.request("POST", "/signup", {**user, "email": email.upper()}, status=409)
+    client.request("GET", "/cart", status=401)
+    login = {"username": email, "password": password}
+    client.request("POST", "/login", {**login, "password": "incorrect"}, status=401)
+    client.request("POST", "/login", login)
+    return login
+
+
+def check_cart(client, menu_item=None, quantity=0):
+    cart = client.request("GET", "/cart")
+    if menu_item is None:
+        assert cart["total_price"] == 0 and cart["order_items"] == [], cart
+    else:
+        line, = cart["order_items"]
+        assert line["menu_item_id"] == menu_item["id"] and line["menu_item_name"] == menu_item["name"], line
+        assert line["price"] == menu_item["price"] and line["quantity"] == quantity, line
+        assert cart["total_price"] == quantity * menu_item["price"], cart
+    return cart["id"]
+
+
+def add_concurrently(client, payload):
+    workers = 5
+    ready = Barrier(workers, timeout=10)
+
+    def add(worker):
+        ready.wait()
+        worker.request("POST", "/cart", payload)
+
+    sessions = [client.duplicate_session() for _ in range(workers)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(add, sessions))
+    return workers
+
+
+def run(base):
+    first = Client(base)
+    wait_until_ready(first)
+    catalog = first.request("GET", "/restaurants/menu")
+    restaurant = next(r for r in catalog if r["menu_items"])
+    menu = first.request("GET", f"/restaurant/{restaurant['id']}/menu")
+    assert menu == restaurant["menu_items"] and "image_url" in restaurant
+    first.request("GET", "/restaurant/2147483647/menu", status=404)
+    item = menu[0]
+    payload = {"menu_id": item["id"]}
+
+    first.request("GET", "/cart", status=401)
+    first.request("POST", "/cart", payload, status=401)
+    first.request("POST", "/cart/checkout", status=401)
+    credentials = register(first)
+    first_id = check_cart(first)
+    first.request("POST", "/cart", payload, status=403, csrf=False)
+    first.request("POST", "/cart", {}, status=400)
+    first.request("POST", "/cart", {"menu_id": 2147483647}, status=404)
+    check_cart(first)
+
+    quantity = add_concurrently(first, payload)
+    check_cart(first, item, quantity)
+    second = Client(base)
+    register(second)
+    assert check_cart(second) != first_id
+    second.request("POST", "/cart", payload)
+    check_cart(second, item, 1)
+
+    first.request("POST", "/logout")
+    first.request("GET", "/cart", status=401)
+    first.request("POST", "/login", credentials)
+    assert check_cart(first, item, quantity) == first_id
+    first.request("DELETE", f"/cart/{item['id']}")
+    first.request("DELETE", f"/cart/{item['id']}", status=404)
+    check_cart(first)
+    first.request("POST", "/cart", payload)
+    first.request("POST", "/cart/checkout")
+    check_cart(first)
+    check_cart(second, item, 1)
+    second.request("POST", "/cart/checkout")
+    check_cart(second)
+    print("PASS: menus, validation, CSRF, sessions, concurrent cart writes, isolation, removal and checkout")
+
+
+if __name__ == "__main__":
+    run(sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080")

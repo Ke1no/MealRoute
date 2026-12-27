@@ -1,8 +1,33 @@
 server:
-  port: 8080
-  address: 127.0.0.1
+  port: ${PORT:8080}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SECURE_COOKIES:false}
 spring:
   application:
-    name: OnlineOrder
+    name: MealRoute
+  config:
+    import: optional:file:../.env[.properties],optional:file:./.env[.properties]
   jackson:
     property-naming-strategy: SNAKE_CASE
+    deserialization:
+      accept-float-as-int: false
+  datasource:
+    url: jdbc:postgresql://${DATABASE_URL:127.0.0.1}:${DATABASE_PORT:5432}/${POSTGRES_DB:onlineorder}?sslmode=${DB_SSLMODE:prefer}
+    username: ${DATABASE_USERNAME:${POSTGRES_USER:onlineorder}}
+    password: ${DATABASE_PASSWORD:${POSTGRES_PASSWORD:}}
+  sql:
+    init:
+      mode: ${INIT_DB:always}
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/seed.sql
+  cache:
+    type: caffeine
+    cache-names: restaurants,menus,cart
+    caffeine:
+      spec: maximumSize=512,expireAfterWrite=60s

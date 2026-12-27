@@ -1,0 +1,82 @@
+import { Component, useState, type ReactNode } from 'react'
+import { ChefHat, Heart, Search, X } from 'lucide-react'
+import { useFavorites } from '@/lib/storage'
+
+export function Empty({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
+  return (
+    <section className="empty">
+      <ChefHat size={36} aria-hidden="true" />
+      <h2>{title}</h2>
+      <p>{detail}</p>
+      {children}
+    </section>
+  )
+}
+
+export function Failure({ error, retry }: { error: Error; retry: () => void }) {
+  return (
+    <Empty title="We couldn’t load this page" detail={error.message}>
+      <button className="button" onClick={() => retry()}>Try again</button>
+    </Empty>
+  )
+}
+
+export class ErrorBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <Empty title="Something went wrong" detail="Please reload MealRoute to continue.">
+        <a href="/" className="button">Reload MealRoute</a>
+      </Empty>
+    )
+  }
+}
+
+export function Loading() {
+  return (
+    <div className="cards loading" role="status">
+      <span className="sr-only">Loading…</span>
+      {[1, 2, 3].map(n => <div className="skeleton" key={n} />)}
+    </div>
+  )
+}
+
+// The illustration also covers missing photos, airplane mode and blocked CDNs.
+export function FoodImage({ src, name, eager = false }: { src?: string; name: string; eager?: boolean }) {
+  const [broken, setBroken] = useState('')
+  const tone = name.charCodeAt(0) % 3
+  return (
+    <div className={'food tone-' + tone} aria-hidden="true">
+      <div className="food-art"><ChefHat strokeWidth={1.5} /></div>
+      {src && src !== broken && (
+        <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} onError={() => setBroken(src)} />
+      )}
+    </div>
+  )
+}
+
+export function Save({ id, name }: { id: number; name: string }) {
+  const { ids, toggle } = useFavorites()
+  const saved = ids.has(id)
+  return (
+    <button className="save icon" data-testid="save-restaurant" aria-pressed={saved}
+      aria-label={(saved ? 'Unsave ' : 'Save ') + name} onClick={() => toggle(id)}>
+      <Heart size={19} fill={saved ? 'currentColor' : 'none'} />
+    </button>
+  )
+}
+
+export function SearchBox({ value, label, onChange }: {
+  value: string; label: string; onChange: (text: string) => void
+}) {
+  return (
+    <div className="search">
+      <Search size={21} aria-hidden="true" />
+      <input type="search" aria-label={label} placeholder={label} maxLength={100}
+        value={value} onChange={event => onChange(event.target.value)} />
+      {value && <button className="icon" aria-label="Clear search" onClick={() => onChange('')}><X size={17} /></button>}
+    </div>
+  )
+}

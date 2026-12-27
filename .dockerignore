@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+**/build/
+**/.gradle/
+**/.idea/
+**/.env*
+**/*.pem
+**/*.key
+**/*.log
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo

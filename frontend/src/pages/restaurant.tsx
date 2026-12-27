@@ -1,12 +1,99 @@
-import { Link, useParams } from 'react-router-dom'
-import { useMenu } from '@/lib/queries'
-export function RestaurantPage() {
-  const id = Number(useParams().id)
-  const query = useMenu(id)
-  if (!Number.isSafeInteger(id) || id <= 0) return <p role="alert">Invalid restaurant. <Link to="/">Go back</Link></p>
-  return <><Link to="/">← All restaurants</Link><h1>On the menu.</h1><p className="intro">Preview items; cart integration is a future step.</p>
-    {query.isPending && <p role="status">Loading menu…</p>}
-    {query.isError && <p role="alert">{query.error.message}</p>}
-    {query.data?.map(item => <article className="menu-row" key={item.id}><div><h2>{item.name}</h2><p>{item.description}</p></div><strong>${item.price.toFixed(2)}</strong><button disabled title="Cart integration pending">Add · coming next</button></article>)}
-  </>
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, LoaderCircle, MapPin, Phone, Plus, ShoppingBag } from 'lucide-react'
+import { toast } from 'sonner'
+import { Empty, Failure, FoodImage, Loading, Save, SearchBox } from '@/components/feedback'
+import { api, ApiError } from '@/lib/api'
+import { countItems, cuisine, money, useFilters } from '@/lib/presentation'
+import { useCartMutation, useMenus, useRestaurants } from '@/lib/queries'
+import { useSession } from '@/lib/session'
+import type { MenuItem } from '@/lib/types'
+
+export default function RestaurantPage() {
+  const { id } = useParams()
+  const restaurantId = /^\d+$/.test(id ?? '') ? Number(id) : NaN
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const session = useSession()
+  const restaurants = useRestaurants()
+  const menu = useMenus(restaurantId)
+  const add = useCartMutation(api.addItemToCart)
+  const { query, term, update } = useFilters()
+  const cart = session.cart.data
+  const count = countItems(cart)
+  const login = '/login?redirect=' + encodeURIComponent(pathname + search)
+  const restaurant = restaurants.data?.find(item => item.id === restaurantId)
+
+  async function addDish(item: MenuItem) {
+    if (!cart) return navigate(login)
+    try {
+      await add.mutateAsync(item.id)
+      if (!session.isCurrent()) return
+      toast.success(item.name + ' added to cart.', {
+        action: { label: 'View cart', onClick: () => navigate('/cart') },
+      })
+    } catch (error) {
+      if (!session.isCurrent()) return
+      if (error instanceof ApiError && error.status === 401) return navigate(login)
+      toast.error(error instanceof Error ? error.message : 'Unable to add this dish.')
+    }
+  }
+
+  if (restaurants.isPending) return <Loading />
+  if (restaurants.isError) return <Failure error={restaurants.error} retry={restaurants.refetch} />
+  if (!restaurant || (menu.error instanceof ApiError && menu.error.status === 404)) {
+    return <Empty title="Restaurant not found" detail="Try another restaurant."><Link className="button" to="/">Browse restaurants</Link></Empty>
+  }
+  if (menu.isPending) return <Loading />
+  if (menu.isError) return <Failure error={menu.error} retry={menu.refetch} />
+  const dishes = menu.data.filter(dish =>
+    [dish.name, dish.description].some(field => field?.toLowerCase().includes(term))
+  )
+
+  return (
+    <>
+      <Link className="back" to="/"><ArrowLeft size={17} /> All restaurants</Link>
+      <section className="menu-banner">
+        <div className="menu-info">
+          <p className="eyebrow">{cuisine(restaurant)}</p>
+          <h1>{restaurant.name}</h1>
+          {restaurant.address && <p className="address"><MapPin size={16} />{restaurant.address}</p>}
+          {restaurant.phone && <a className="address" href={'tel:' + restaurant.phone}><Phone size={16} />{restaurant.phone}</a>}
+        </div>
+        <FoodImage src={restaurant.image_url} name={restaurant.name} eager />
+        <Save id={restaurantId} name={restaurant.name} />
+      </section>
+      <div className="row menu-heading">
+        <h2>Menu <span className="result-count">{dishes.length}</span></h2>
+        <SearchBox value={query} label="Search this menu" onChange={value => update('q', value)} />
+      </div>
+      {dishes.length === 0 && (
+        <Empty title="No dishes found" detail={term ? 'Try another search.' : 'Please check again later.'}>
+          {term && <button className="button" onClick={() => update('q', '')}>Clear search</button>}
+        </Empty>
+      )}
+      <div className="dishes">
+        {dishes.map(dish => (
+          <article key={dish.id} className="dish">
+            <FoodImage src={dish.image_url} name={dish.name} />
+            <div className="dish-info">
+              <h3>{dish.name}</h3>
+              {dish.description && <p>{dish.description}</p>}
+              <div className="row">
+                <strong>{money(dish.price)}</strong>
+                <button className="add icon" aria-label={'Add ' + dish.name + ' to cart'} data-testid="add-item"
+                  disabled={session.busy || session.cart.isPending || add.isPending} onClick={() => addDish(dish)}>
+                  {add.isPending && add.variables === dish.id ? <LoaderCircle className="spin" /> : <Plus size={21} />}
+                </button>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+      {cart && count > 0 && (
+        <Link to="/cart" className="button floating-cart">
+          <ShoppingBag size={19} /> View cart ({count}) <strong>{money(cart.total_price)}</strong> <ArrowRight size={18} />
+        </Link>
+      )}
+    </>
+  )
 }

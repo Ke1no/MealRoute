@@ -16,3 +16,6 @@ coverage/
 .DS_Store
 *.pem
 *.key
+artifacts/
+__pycache__/
+*.pyc
