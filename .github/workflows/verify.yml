@@ -57,6 +57,11 @@ jobs:
           python3 scripts/smoke_test.py
           "$RUNNER_TEMP/browser/bin/python" scripts/browser_test.py
           cat artifacts/api-trace.tsv
+          (cd frontend && exec node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort) &
+          preview=$!
+          trap 'kill "$app" "$preview" 2>/dev/null || true' EXIT
+          curl --retry-connrefused --retry 5 --retry-delay 1 -fsS http://127.0.0.1:4173/api/restaurants/menu > /dev/null
+          "$RUNNER_TEMP/browser/bin/python" scripts/browser_test.py http://127.0.0.1:4173 --preview
       - name: Show application errors
         if: failure()
         run: tail -n 180 "$RUNNER_TEMP/mealroute.log" || true
@@ -74,3 +79,27 @@ jobs:
           retention-days: 7
           path: backend/build/libs/mealroute.jar
           if-no-files-found: error
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: mealroute_ci
+      POSTGRES_PASSWORD: test-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the AWS deployment request offline
+        run: |
+          python3 scripts/deploy_aws.py > /dev/null
+          python3 scripts/deploy_aws.py --update > /dev/null
+      - name: Build and start the Linux release image
+        run: |
+          docker compose config --quiet
+          docker compose up --build -d
+      - name: Check the catalog and cart across restart
+        run: python3 scripts/compose_test.py
+      - name: Show container diagnostics
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Stop disposable test services
+        if: always()
+        run: docker compose down --volumes

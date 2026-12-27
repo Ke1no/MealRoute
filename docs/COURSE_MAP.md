@@ -1,24 +1,28 @@
-# Course alignment
+# QuickBite implementation checklist
 
-Source: user-provided [September 2026 Project Course Archive 1](https://docs.google.com/document/d/13vFzACVU0mnM_p6aP1TtQk0NgTvO6PKp-1T1usabVd0/edit), read 2026-10-26.
+MealRoute keeps the course package name, Spring MVC routes, PostgreSQL tables and snake_case JSON. The UI uses original branding, a fictional Berkeley catalog and local images. Lesson numbers differ between the lecture notes and coding pad.
 
-| Lesson | Course structure retained | Scaffold status |
+| Lessons | Implemented work | Where to verify |
 | --- | --- | --- |
-| 2 | OnlineOrder, `com.laioffer.onlineorder`, Java 21, Gradle Groovy, Spring Boot 4+ | Boot project |
-| 7–9 | PostgreSQL; customers, restaurants, menu_items, carts, order_items; entity/repository packages | Schema and repository types |
-| 11–13 | model/service/controller layers and menu/cart paths | Menu fixture service; cart integration pending |
-| 14 | Session-based Spring Security; form login | Protected routes reject anonymous users; actual authentication pending |
-| 21 | Vite, React/TypeScript, Router, Tailwind, UI component ownership | Simplified UI and course page paths |
-| 22 | API layer, TanStack Query, session state, snake_case responses | API client/queries ready; session and mutations pending |
-| 24/26 | RDS + ECR; earlier App Runner section and later ECS Express update | Deployment notes only |
+| 2–10 | Java 21, Gradle, Spring Boot 4, SQL constraints and Spring Data JDBC | `backend/db`, `entity`, `repository` |
+| 11–14 | DTOs, services, registration, password encoding, session login, logout and per-user carts | `AppConfig`, `controller`, `service`, [API](API.md) |
+| 15–20 | React state, TypeScript, hooks, context, Caffeine caching, Mockito service tests | `frontend/src/lib`, `backend/src/test` |
+| 21 | Responsive restaurant and menu pages, search, category filters, ascending and descending sort, saved restaurants, help dialog and missing-page state | `frontend/src/pages`, `frontend/src/components` |
+| 22 | Fetch client, Vite proxy, TanStack Query, session restore, protected routes, cart counts, checkout and confirmation | `frontend/src/App.tsx`, `frontend/src/lib`, `scripts/browser_test.py` |
+| 22 exercises | URL-backed menu search, total quantity, request trace and removal of a cart line | `restaurant.tsx`, `cart.tsx`, [API](API.md) |
+| 23–27 | Combined frontend and API image, PostgreSQL configuration, RDS, ECR and ECS Express deployment instructions | `Dockerfile`, `compose.yaml`, [AWS guide](DEPLOYMENT.md) |
 
-Compatibility decisions:
-- Use Spring Boot 4.0.5, the version in the document's Initializr example.
-- Retain the required Java package rather than renaming it.
-- PostgreSQL is authoritative for this scaffold; the early dependency example's MySQL driver does not match later database lessons.
-- Do not copy the destructive DROP TABLE initialization script or demonstration credentials.
-- Keep CSRF enabled; add a CSRF bootstrap endpoint when implementing frontend session authentication.
-- The extracted API example contains a malformed fetch URL; this implementation explicitly joins the API base and endpoint.
-- Vite emits `dist/`; deployment notes use this directory, not the document's older `build/` wording.
-- The course checkout clears a cart; it is not a payment gateway or durable order-history implementation.
-- UI shells are authored for this scaffold; the full course UI, shadcn/Radix components and multi-tab session logic remain future work.
+## Try the acceptance checks
+
+- Search for **gyoza** to find Noodle House by dish. Clear the search, select **Pizza**, then choose **All** and sort by **Name Z–A**. Save one restaurant and reload Saved.
+- In a signed-out window, open `/cart` directly. The login URL carries `redirect=%2Fcart`. Create an account, try a mismatched confirmation, then sign in and reload.
+- Search within a restaurant and reload. The query stays in the URL. Add the same dish twice. Check that the header and totals show two units and the cart has one line.
+- Remove that line, add another dish and check out. A successful response clears the cart and the UI shows the previous total. Sign out and verify that opening the cart requires login again.
+
+## Implementation notes
+
+- The released catalog can be browsed anonymously. Cart data requires a server session.
+- Native dialogs and accessible form controls implement the interactions demonstrated with component libraries in class.
+- PostgreSQL initializes without dropping tables. Existing catalogs stay intact. The course sample account and SQL reset script are omitted.
+- CSRF protection remains on. See [the token exchange](API.md) before using a standalone REST client.
+- The deployment guide follows the later ECS Express lesson. The repository contains no cloud credentials and deploying infrastructure is a separate operation.

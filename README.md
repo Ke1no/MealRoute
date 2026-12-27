@@ -1,63 +1,62 @@
 # MealRoute
 
-### Restaurant discovery and menu browsing
+Order from six fictional Berkeley restaurants. Search by dish, save a restaurant, and come back to a cart that stays with your account. The demo runs as a single Spring Boot application backed by PostgreSQL.
 
-A full-stack food-ordering project built with a Java API and a typed React client. The current demo connects restaurant discovery and menu screens to live backend endpoints serving synthetic data.
+<p>
+  <img src="frontend/public/images/bowl.jpg" width="32%" alt="Garden grain bowl at Campus Kitchen">
+  <img src="frontend/public/images/noodles.jpg" width="32%" alt="Shoyu ramen at Noodle House">
+  <img src="frontend/public/images/pizza.jpg" width="32%" alt="Margherita pizza at Golden Crust Pizza">
+</p>
 
-**Java 21 · Spring Boot 4 · React · TypeScript · TanStack Query · Tailwind CSS**
-
-[Run locally](#run-locally) · [API contract](docs/API.md) · [Development roadmap](docs/NEXT_STEPS.md)
-
-![MealRoute restaurant discovery screen](docs/assets/mealroute-discover.jpg)
-
-*Actual browser capture: restaurant cards loaded from the running Spring Boot API.*
-
-<details>
-<summary>View the restaurant menu screen</summary>
-
-![MealRoute menu screen](docs/assets/mealroute-menu.jpg)
-
-*Menu items and prices come from synthetic API fixtures. Cart actions are not implemented yet.*
-
-</details>
-
-## Engineering highlights
-
-- React Router separates discovery and restaurant menus; TanStack Query manages API data.
-- Spring Boot exposes restaurant/menu endpoints with a documented snake_case contract.
-- Smoke checks cover startup, menu responses, anonymous cart rejection and unknown restaurants.
-- Entity definitions, repository interfaces and a PostgreSQL schema prepare the next persistence milestone.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  UI[React screens] --> Q[TanStack Query]
-  Q --> API[Spring Boot API]
-  API --> F[Synthetic fixtures]
-  API -. planned .-> DB[PostgreSQL]
-```
-
-## Current scope
-
-| Working local demo | Next milestones |
-| --- | --- |
-| Restaurant discovery and menu browsing | Database-backed services |
-| Public API and protected-route 401 responses | Signup and session login |
-| Typed frontend client and validation workflow | Cart, checkout and deployment |
-
-**Status: runnable scaffold, in active development.** The demo does not process payments, persist orders or implement authentication. [Screenshot reproduction](docs/SHOWCASE.md).
+[Run locally](#run-locally) · [Browser walkthrough](docs/SHOWCASE.md) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [AWS deployment](docs/DEPLOYMENT.md)
 
 ## Run locally
 
-Prerequisites: JDK 21, Node 22.12+ (or a newer supported LTS), npm. The Gradle wrapper pins Gradle 9.3.0.
+Use Docker Desktop with Linux containers and Compose v2. In PowerShell, run this from the project root.
+
+```powershell
+.\scripts\start.ps1
+```
+
+The launcher generates a random database password in a new ignored `.env` file, preserves an existing file, builds the UI and API, waits for the health check, and opens the site. If your shell restricts scripts, use the manual setup below.
+
+<details>
+<summary>Manual setup on any platform</summary>
+
+Copy `.env.example` to `.env` and enter a unique local `POSTGRES_PASSWORD`. Keep the same password for the lifetime of the database volume.
 
 ```sh
+docker compose up --build -d
+docker compose logs -f app
+```
+
+Open [MealRoute](http://127.0.0.1:8080/) after startup. By default, Compose binds the app and PostgreSQL to localhost on ports 8080 and 5432. Set `APP_PORT` or `DATABASE_PORT` in `.env` if a host port is occupied.
+
+</details>
+
+Choose **Sign in → Create an account**, register with a test email and a unique demo password, then sign in. Add a dish twice to see the line quantity change. **Place order** clears the cart and shows a receipt. Payments, delivery and a permanent order ledger are outside this demo.
+
+Run `docker compose down` to stop the demo and keep its data. Avoid the volume deletion flag if you want to keep accounts and carts.
+
+## How it works
+
+- React, TypeScript and React Router handle discovery, saved restaurants, menu search, login redirects and checkout. TanStack Query manages server state.
+- Spring Security checks a session cookie on protected routes. Registration creates the account, its authority and its cart in one transaction.
+- Spring Data JDBC reads PostgreSQL. Cart writers lock one customer's cart before updating line quantities and the total. Java uses `BigDecimal` for prices.
+- Caffeine caches menus and customer carts for up to 60 seconds. Successful cart mutations evict that customer's entry.
+- The Docker image serves the compiled UI and JSON API from the same origin. All sample food photos are local, AI-generated illustrations of the menu.
+
+## Develop with hot reload
+
+Install JDK 21 and Node 24 with npm. Set up the root `.env` as described above. Start only the database if the full Compose app is stopped.
+
+```sh
+docker compose up -d --wait postgres
 cd backend
 ./gradlew bootRun
 ```
 
-In another terminal:
+Use `.\gradlew.bat` on Windows. From the repository root in another terminal, run the following.
 
 ```sh
 cd frontend
@@ -65,29 +64,19 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. Vite forwards `/api/*` to `http://localhost:8080/*` and strips `/api`, matching the course backend paths. The starter uses synthetic menu data and does not require a database to boot.
+Open the URL printed by Vite. Its `/api` proxy targets `http://127.0.0.1:8080` by default. Use `API_PROXY_TARGET` for a different backend. Vite preview uses the same proxy.
 
-On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
-
-## Database preparation (optional, not wired into the starter)
-
-Copy the root `.env.example` to `.env`, choose a local database password, then run `docker compose up -d`. PostgreSQL is bound to loopback. The schema initializes a new volume only and never drops tables. The starter backend intentionally uses the `spring-data-jdbc` library without the Boot JDBC starter; swap to `spring-boot-starter-data-jdbc`, configure the datasource, and replace fixture services when implementing Lesson 9–11 persistence.
-
-## Validate
+## Verify and package
 
 ```sh
 cd frontend
-npm run typecheck
+npm ci
 npm run build
 cd ../backend
 ./gradlew test bootJar
-cd ..
-python3 scripts/smoke_test.py
+java -jar build/libs/mealroute.jar
 ```
 
-The smoke test checks server startup, snake_case menus, an anonymous cart returning 401, and an unknown restaurant returning 404. No cloud resources are provisioned by this repository.
+The [verification workflow](.github/workflows/verify.yml) runs against disposable PostgreSQL and exercises an actual Chromium browser. It publishes the executable JAR, test reports, screenshots and an API trace. [View runs](https://github.com/Ke1no/MealRoute/actions/workflows/verify.yml).
 
-## Continue development
-
-Start with [development roadmap](docs/NEXT_STEPS.md), [course mapping](docs/COURSE_MAP.md), [API contract](docs/API.md) and [architecture](docs/ARCHITECTURE.md).
-Preserve your existing authentication code when merging it later. No license is granted for the original course material, and the source document itself is not included.
+For local HTTP and browser checks, follow [the test instructions](docs/SHOWCASE.md). The [course map](docs/COURSE_MAP.md) tracks the QuickBite milestones and exercises. [Further work](docs/NEXT_STEPS.md) describes the boundaries of this implementation.

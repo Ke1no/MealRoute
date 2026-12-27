@@ -14,6 +14,8 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 
 ARTIFACTS = Path(__file__).resolve().parents[1] / "artifacts"
+if "--preview" in sys.argv:
+    ARTIFACTS /= "vite-preview"
 
 
 def screenshot(page, name):
@@ -38,6 +40,8 @@ def exercise(page: Page, base: str):
         expect(page).to_have_url(re.compile(r"/login\?"))
         assert parse_qs(urlsplit(page.url).query)["redirect"] == ["/cart"]
 
+    visit("/unrecognized")
+    expect(page.get_by_role("heading", name=re.compile("404"))).to_be_visible()
     visit("/cart")
     expect_cart_redirect()
     visit("/signup")
@@ -46,9 +50,12 @@ def exercise(page: Page, base: str):
         ("Last name", "Tester"),
         ("Email", email),
         ("Password", password),
-        ("Confirm password", password),
+        ("Confirm password", password + "!"),
     ]:
         page.get_by_label(label, exact=True).fill(value)
+    submit.click()
+    expect(by_id("auth-error")).to_contain_text("match")
+    page.get_by_label("Confirm password", exact=True).fill(password)
     submit.click()
     expect(page).to_have_url(re.compile(r"/login(\?|$)"))
     login("wrong-password")
@@ -61,6 +68,23 @@ def exercise(page: Page, base: str):
 
     card = by_id("restaurant-card").first
     expect(card).to_be_visible()
+    discover_search = page.get_by_role("searchbox", name="Search restaurants or dishes")
+    discover_search.fill("gyoza")
+    expect(by_id("restaurant-card")).to_have_count(1)
+    expect(card).to_contain_text("Noodle House")
+    discover_search.clear()
+    page.get_by_role("button", name="Pizza", exact=True).click()
+    expect(page).to_have_url(re.compile(r"[?&]category=Pizza"))
+    expect(card).to_contain_text("Golden Crust")
+    page.get_by_role("button", name="All", exact=True).click()
+    expect(by_id("restaurant-card")).to_have_count(6)
+    page.get_by_label("Sort restaurants").select_option("reverse")
+    expect(card).to_contain_text("Taqueria Azul")
+    page.get_by_label("Sort restaurants").select_option("")
+    expect(card).to_contain_text("Campus Kitchen")
+    expect(page.locator(".restaurant-card img")).to_have_count(6)
+    page.wait_for_function("""() => [...document.querySelectorAll('.restaurant-card img')]
+        .every(img => img.complete && img.naturalWidth > 0)""")
     screenshot(page, "discover")
     page.set_viewport_size({"width": 390, "height": 844})
     expect(card).to_be_visible()
@@ -127,10 +151,20 @@ def exercise(page: Page, base: str):
     expect(page.get_by_role("heading", name="Your cart is empty")).to_be_visible()
     expect(by_id("cart-count")).to_have_text("0")
     expect(by_id("remove-item")).to_have_count(0)
+    other = page.context.new_page()
+    try:
+        other.goto(base + "/cart")
+        expect(other.get_by_test_id("account-menu")).to_be_visible()
+        other.get_by_test_id("account-menu").click()
+        other.get_by_test_id("logout").click()
+        expect(other.get_by_test_id("login-link")).to_be_visible()
+        expect_cart_redirect()
+    finally:
+        other.close()
 
 
 def run(base: str):
-    ARTIFACTS.mkdir(exist_ok=True)
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 960}, reduced_motion="reduce")
