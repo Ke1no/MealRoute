@@ -167,7 +167,8 @@ def run(base: str):
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 1440, "height": 960}, reduced_motion="reduce")
+        context = browser.new_context(viewport={"width": 1440, "height": 960}, reduced_motion="reduce")
+        page = context.new_page()
         page.set_default_timeout(15_000)
         expect.set_options(timeout=15_000)
         errors = []
@@ -201,6 +202,7 @@ def run(base: str):
                 print("method", "path", "status", sep="\t", file=log)
                 for row in trace:
                     print(*row, sep="\t", file=log)
+            context.close()
             browser.close()
 
 

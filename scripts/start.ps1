@@ -2,8 +2,16 @@
 [CmdletBinding()]
 param([switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
+$savedPath = $env:Path
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
+    # Docker Desktop per-user installations may not yet be on this shell's PATH.
+    foreach ($bin in @("$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin",
+                       "$HOME\AppData\Local\Programs\DockerDesktop\resources\bin",
+                       "$env:ProgramFiles\Docker\Docker\resources\bin")) {
+        if (Get-Command docker -ErrorAction SilentlyContinue) { break }
+        if (Test-Path -LiteralPath "$bin\docker.exe") { $env:Path = $bin + [IO.Path]::PathSeparator + $env:Path }
+    }
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
         throw 'Docker CLI not found. Start Docker Desktop and open a new terminal.'
     }
@@ -26,17 +34,23 @@ try {
     }
     $url = "http://127.0.0.1:$($Matches[1])"
     foreach ($attempt in 1..60) {
+        $health = $null
         try {
             $health = Invoke-RestMethod -Uri "$url/health" -TimeoutSec 2
-            if ($health.status -eq 'ok') {
-                Write-Host "MealRoute is ready at $url"
-                if (-not $NoBrowser) { Start-Process -FilePath $url }
-                return
-            }
-        } catch { Start-Sleep -Seconds 2 }
+        } catch {
+            # The JVM can need a few seconds after the container has started.
+            Write-Verbose $_.Exception.Message
+        }
+        if ($health.status -eq 'ok') {
+            Write-Host "MealRoute is ready at $url"
+            if (-not $NoBrowser) { Start-Process -FilePath $url }
+            return
+        }
+        Start-Sleep -Seconds 2
     }
     docker compose logs --tail 50 app
     throw 'MealRoute failed its startup health check.'
 } finally {
+    $env:Path = $savedPath
     Pop-Location
 }
