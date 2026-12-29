@@ -1,13 +1,11 @@
 import type { Restaurant, MenuItem, Cart, Credentials, SignupInput } from './types'
+import { ApiError } from './api-error'
+import { createDemoApi } from './demo'
 
-export class ApiError extends Error {
-  constructor(message: string, public status: number) {
-    super(message)
-    this.name = 'ApiError'
-  }
-}
+export { ApiError }
+export const isDemo = import.meta.env.MODE === 'demo'
 
-const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+const base = isDemo ? '' : (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 function explain(status: number, path: string) {
   if (status === 401) return path === '/login'
@@ -74,7 +72,7 @@ async function write(path: string, body?: URLSearchParams | object, method = 'PO
   }
 }
 
-export const api = {
+const serverApi = {
   getRestaurants: (signal?: AbortSignal) => read<Restaurant[]>('/restaurants/menu', signal),
   getMenus: (id: number, signal?: AbortSignal) => read<MenuItem[]>('/restaurant/' + id + '/menu', signal),
   getCart: (signal?: AbortSignal) => read<Cart>('/cart', signal),
@@ -88,3 +86,5 @@ export const api = {
     quantities: Object.fromEntries(cart.order_items.map(item => [item.order_item_id, item.quantity])),
   }),
 }
+
+export const api: typeof serverApi = isDemo ? createDemoApi() : serverApi

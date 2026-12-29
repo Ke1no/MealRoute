@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeftRight, CircleUserRound, Heart, LogOut, MapPin, ShoppingBag, X } from 'lucide-react'
+import { ArrowLeftRight, CircleUserRound, Heart, Info, LogOut, MapPin, ShoppingBag, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { isDemo } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { useFavorites } from '@/lib/storage'
 import { countItems, useFilters } from '@/lib/presentation'
@@ -95,6 +96,21 @@ function Account() {
   )
 }
 
+function Help() {
+  return (
+    <Dialog title="How it works" className={isDemo ? 'nav-account' : undefined}
+      trigger={isDemo ? <><Info size={19} /><span>Demo</span></> : 'How it works'}>
+      <ol className="help">
+        <li>Browse restaurants and save favorites on this browser.</li>
+        <li>{isDemo
+          ? 'Add dishes without signing in. Your demo cart stays in this browser.'
+          : 'Sign in to add dishes. Your cart stays with your account.'}</li>
+        <li>Review the total and place a demo order. Checkout clears your cart and displays a receipt. No payment or delivery takes place.</li>
+      </ol>
+    </Dialog>
+  )
+}
+
 export function Layout() {
   const { ids } = useFavorites()
   const session = useSession()
@@ -102,17 +118,22 @@ export function Layout() {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main" onClick={event => {
+        if (isDemo) {
+          event.preventDefault()
+          document.getElementById('main')?.focus()
+        }
+      }}>Skip to content</a>
       <header>
         <div className="wrap masthead">
-          <Link to="/" className="brand"><img src="/favicon.svg" width="38" height="38" alt="" />MealRoute</Link>
+          <Link to="/" className="brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="38" height="38" alt="" />MealRoute</Link>
           <span className="location"><MapPin size={16} /> Berkeley, CA</span>
           <CatalogSearch key={pathname} live={pathname === '/'} />
           <nav aria-label="Main">
             <NavLink to="/saved" className="nav-saved" data-testid="saved-link" aria-label={'Saved restaurants, ' + ids.size}>
               <Heart size={19} /><span>Saved</span>{ids.size > 0 && <strong>{ids.size}</strong>}
             </NavLink>
-            <Account />
+            {isDemo ? <Help /> : <Account />}
             <Link to="/cart" className="button nav-cart" data-testid="cart-link"
               aria-label={'Cart, ' + countItems(session.cart.data)}>
               <ShoppingBag size={18} /><span>Cart</span><strong data-testid="cart-count">{countItems(session.cart.data)}</strong>
@@ -120,19 +141,13 @@ export function Layout() {
           </nav>
         </div>
       </header>
-      <main className="wrap" id="main">
+      <main className="wrap" id="main" tabIndex={-1}>
         <Suspense fallback={<Loading />}><Outlet /></Suspense>
       </main>
       <footer>
         <div className="wrap row">
           <span>MealRoute · Demo ordering</span>
-          <Dialog title="How it works" trigger="How it works">
-            <ol className="help">
-              <li>Browse restaurants and save favorites on this browser.</li>
-              <li>Sign in to add dishes. Your cart stays with your account.</li>
-              <li>Review the total and place a demo order. Checkout clears your cart and displays a receipt. No payment or delivery takes place.</li>
-            </ol>
-          </Dialog>
+          {isDemo ? <a href="https://github.com/Ke1no/MealRoute">View on GitHub ↗</a> : <Help />}
         </div>
       </footer>
     </>

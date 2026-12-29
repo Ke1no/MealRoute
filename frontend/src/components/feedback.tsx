@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }> {
     if (!this.state.failed) return this.props.children
     return (
       <Empty title="Something went wrong" detail="Please reload MealRoute to continue.">
-        <a href="/" className="button">Reload MealRoute</a>
+        <a href={import.meta.env.BASE_URL} className="button">Reload MealRoute</a>
       </Empty>
     )
   }

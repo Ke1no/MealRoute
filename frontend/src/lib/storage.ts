@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // Also notify this window: the browser fires "storage" only in other windows.
-function localValue(key: string) {
+export function localValue(key: string) {
   let memory = ''
   function get() {
     try { return localStorage.getItem(key) ?? memory }

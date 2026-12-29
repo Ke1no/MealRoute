@@ -62,6 +62,13 @@ jobs:
           trap 'kill "$app" "$preview" 2>/dev/null || true' EXIT
           curl --retry-connrefused --retry 5 --retry-delay 1 -fsS http://127.0.0.1:4173/api/restaurants/menu > /dev/null
           "$RUNNER_TEMP/browser/bin/python" scripts/browser_test.py http://127.0.0.1:4173 --preview
+          npm run build:demo --prefix frontend
+          "$RUNNER_TEMP/browser/bin/python" scripts/pages_test.py
+      - name: Upload the tested public demo
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Ke1no/MealRoute'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: frontend/dist-demo
       - name: Show application errors
         if: failure()
         run: tail -n 180 "$RUNNER_TEMP/mealroute.log" || true
@@ -101,3 +108,18 @@ jobs:
       - name: Stop disposable test services
         if: always()
         run: docker compose down --volumes
+  pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Ke1no/MealRoute'
+    needs: [verify, compose]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy MealRoute to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

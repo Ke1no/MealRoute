@@ -7,7 +7,8 @@ import { usePageTitle } from '@/lib/presentation'
 import { useSession } from '@/lib/session'
 
 const RestaurantPage = lazy(() => import('@/pages/restaurant'))
-const AuthPage = lazy(() => import('@/pages/auth'))
+// Use Vite's build-time constant here so the demo emits no auth chunk.
+const AuthPage = import.meta.env.MODE === 'demo' ? null : lazy(() => import('@/pages/auth'))
 const CartPage = lazy(() => import('@/pages/cart'))
 
 function NotFound() {
@@ -35,8 +36,8 @@ export default function App() {
         <Route index element={<DiscoverPage />} />
         <Route path="saved" element={<DiscoverPage savedOnly />} />
         <Route path="restaurants/:id" element={<RestaurantPage />} />
-        <Route path="login" element={<AuthPage key="login" />} />
-        <Route path="signup" element={<AuthPage key="signup" signup />} />
+        <Route path="login" element={AuthPage ? <AuthPage key="login" /> : <Navigate replace to="/" />} />
+        <Route path="signup" element={AuthPage ? <AuthPage key="signup" signup /> : <Navigate replace to="/" />} />
         <Route element={<ProtectedRoute />}>
           <Route path="cart" element={<CartPage key="cart" mode="cart" />} />
           <Route path="checkout" element={<CartPage key="checkout" mode="checkout" />} />

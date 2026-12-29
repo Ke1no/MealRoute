@@ -1,14 +1,14 @@
 # MealRoute
 
-Explore 108 menu items across 12 fictional Berkeley restaurants. Search for **Mapo tofu** to open Red Lantern Sichuan's filtered menu, or clear the search to see all nine dishes. Save a restaurant and come back to a cart that stays with your account. The demo runs as a single Spring Boot application backed by PostgreSQL.
+[![Verify MealRoute](https://github.com/Ke1no/MealRoute/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ke1no/MealRoute/actions/workflows/verify.yml)
 
-<p>
-  <img src="frontend/public/images/bowl.jpg" width="32%" alt="Garden grain bowl at Campus Kitchen">
-  <img src="frontend/public/images/noodles.jpg" width="32%" alt="Shoyu ramen at Noodle House">
-  <img src="frontend/public/images/pizza.jpg" width="32%" alt="Margherita pizza at Golden Crust Pizza">
-</p>
+MealRoute is a food ordering app built with **React, TypeScript and Spring Boot**. Explore 108 dishes from 12 fictional Berkeley restaurants. Search for Mapo tofu to open Red Lantern Sichuan’s menu, save the restaurant and try checkout.
 
-[Run locally](#run-locally) · [Browser walkthrough](docs/SHOWCASE.md) · [API](docs/API.md) · [Request trace](docs/api-trace.tsv) · [Architecture](docs/ARCHITECTURE.md) · [AWS deployment](docs/DEPLOYMENT.md)
+**Current release** includes an interactive GitHub Pages demo that keeps favorites and your cart in your browser. No sign-in is required. The full app runs locally with Docker and uses PostgreSQL for accounts and carts. Both versions simulate checkout without taking payment.
+
+[Live demo](https://ke1no.github.io/MealRoute/) · [中文启动指南](docs/START_HERE_CN.md) · [Mobile walkthrough](docs/SHOWCASE.md) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Course map](docs/COURSE_MAP.md) · [AWS setup](docs/DEPLOYMENT.md)
+
+[![MealRoute home page with search, cuisine filters and two rows of Berkeley restaurants](docs/assets/mealroute-preview.jpg)](https://ke1no.github.io/MealRoute/)
 
 ## Run locally
 
@@ -79,6 +79,6 @@ cd ../backend
 java -jar build/libs/mealroute.jar
 ```
 
-The [verification workflow](.github/workflows/verify.yml) runs against disposable PostgreSQL and exercises an actual Chromium browser. It publishes the executable JAR, test reports, screenshots and an API trace. [View runs](https://github.com/Ke1no/MealRoute/actions/workflows/verify.yml).
+The [verification workflow](.github/workflows/verify.yml) runs against disposable PostgreSQL and tests both versions in Chromium. It publishes the executable JAR, test reports, screenshots and an [API trace](docs/api-trace.tsv). On `main`, the Pages demo goes live after both the browser and Docker checks pass. [View runs](https://github.com/Ke1no/MealRoute/actions/workflows/verify.yml).
 
 For local HTTP and browser checks, follow [the test instructions](docs/SHOWCASE.md). The [course map](docs/COURSE_MAP.md) tracks the QuickBite milestones and exercises. [Further work](docs/NEXT_STEPS.md) describes the boundaries of this implementation.

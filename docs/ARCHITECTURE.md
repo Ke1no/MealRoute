@@ -2,6 +2,12 @@
 
 The Vite dev server strips the `/api` prefix. A packaged build uses the same origin for React assets and API requests. The server accepts both prefixes through two security chains with shared policy. The SPA navigation filter forwards HTML navigation to the app shell while JSON requests retain their original resources.
 
+## GitHub Pages demo
+
+The [public demo](https://ke1no.github.io/MealRoute/) shares the React views with the full app. During the demo build, Vite reads the seeded menu from the disposable CI server and bundles only restaurant and dish IDs, names, addresses, descriptions, prices and relative image paths. Hash routes keep links under the repository URL. The build omits the sign-in and registration screens.
+
+The demo uses browser storage for favorites and cart lines. It looks up current prices in the sample menu and totals whole cents. Browsers with Web Locks serialize cart edits across tabs. Checkout compares the displayed cart with the saved lines, clears a matching cart and keeps the receipt in the current history entry. Only the static build directory is published. See the [browser checks](SHOWCASE.md#test-the-public-demo).
+
 ## Request flow
 
 1. The browser loads the catalog in one request. The service fetches the restaurants and all menu items in two JDBC reads and groups them by restaurant. The detail screen also exercises the single-restaurant menu endpoint.
