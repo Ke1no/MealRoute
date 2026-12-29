@@ -9,12 +9,13 @@ The Vite dev server strips the `/api` prefix. A packaged build uses the same ori
 3. The client obtains a CSRF token before writes. A successful login rotates the token and the UI verifies the new session with another cart read. Only the server session identifies the customer. A tab change signal invalidates stale cart queries across browser tabs.
 4. Each add, removal or checkout obtains a row lock on the authenticated customer's cart. Line and total updates commit together. A repeat add retains the stored unit price for that line. Deleting an item subtracts its full quantity. Reads use a repeatable snapshot.
 5. The cart cache is keyed by customer ID. Caffeine coalesces concurrent reads for one key, and the caching advice surrounds the transaction so a write evicts the entry after commit. The catalog and menus have separate caches.
-6. The UI takes a cart snapshot before checkout. After success, React Router carries the snapshot into the confirmation screen for that session. The database retains the account and an empty cart. A lost response prompts a cart check rather than silently resubmitting the mutation.
+6. The UI takes a cart snapshot before checkout. After success, the browser records the confirmation time once as an ISO timestamp. React Router carries both values in the current history entry. Refreshing the receipt preserves the original local date and time. A different session cannot display the old snapshot. The database retains the account and an empty cart. A lost response prompts a cart check to avoid a duplicate submission.
+7. During logout or account switching the account dialog blocks dismissal by Escape, backdrop and close button. The client verifies the session with a cart read. A failed sign-out with an active session keeps the dialog open with a retryable error.
 
 ## Runtime boundaries
 
 Local favorites belong to the browser. Account carts live in PostgreSQL. Sessions and Caffeine caches live in a single Java process. A process restart requires a new login and preserves database records. Use one ECS task until session storage and cache invalidation can work across instances.
 
-The schema and seed SQL run automatically by default. Sample inserts run only when the restaurants table is empty. This startup path supports the existing course schema and new databases. It does not migrate unrelated schemas or reset edited data. For a managed database, initialize the schema once with a separate provisioning role and set `INIT_DB=never` on the runtime task.
+The schema and seed SQL run automatically by default. An empty catalog gets 12 restaurants with nine items each. If all six original demo restaurants are present and the catalog contains only recognized demo entries without duplicates, the seed adds missing restaurants and dishes. Existing IDs, prices, descriptions and cart references stay intact. Unrecognized catalogs are left alone. For a managed database, initialize the schema once with a separate provisioning role and set `INIT_DB=never` on the runtime task.
 
 See [API details](API.md) for the request fields and [deployment](DEPLOYMENT.md) for network and secret configuration.

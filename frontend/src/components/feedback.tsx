@@ -68,15 +68,19 @@ export function Save({ id, name }: { id: number; name: string }) {
   )
 }
 
-export function SearchBox({ value, label, onChange }: {
-  value: string; label: string; onChange: (text: string) => void
+export function SearchBox({ value, label, onChange, onSubmit }: {
+  value: string; label: string; onChange: (text: string) => void; onSubmit?: (text: string) => void
 }) {
   return (
-    <div className="search">
-      <Search size={21} aria-hidden="true" />
-      <input type="search" aria-label={label} placeholder={label} maxLength={100}
+    <form className="search" role="search" aria-label={label} onSubmit={event => {
+      event.preventDefault()
+      onSubmit?.(value)
+    }}>
+      {!onSubmit && <Search size={21} aria-hidden="true" />}
+      <input type="search" aria-label={label} placeholder={label} maxLength={100} enterKeyHint="search"
         value={value} onChange={event => onChange(event.target.value)} />
-      {value && <button className="icon" aria-label="Clear search" onClick={() => onChange('')}><X size={17} /></button>}
-    </div>
+      {value && <button type="button" className="icon" aria-label="Clear search" onClick={() => onChange('')}><X size={17} /></button>}
+      {onSubmit && <button type="submit" className="icon submit-search" aria-label="Search all restaurants"><Search size={18} /></button>}
+    </form>
   )
 }

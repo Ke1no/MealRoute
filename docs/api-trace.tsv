@@ -1,0 +1,47 @@
+sequence	tab	method	path	status	handler
+1	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+2	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+3	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+4	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+5	main	GET	/api/csrf	200	HealthController.csrf
+6	main	POST	/api/signup	201	CustomerController.signUp
+7	main	POST	/api/login	401	Spring Security (formLogin)
+8	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+9	main	POST	/api/login	200	Spring Security (formLogin)
+10	main	GET	/api/cart	200	CartController.getCart
+11	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+12	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+13	main	GET	/api/cart	200	CartController.getCart
+14	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+15	main	GET	/api/cart	200	CartController.getCart
+16	main	GET	/api/restaurant/1/menu	200	MenuController.getMenuByRestaurant
+17	main	GET	/api/cart	200	CartController.getCart
+18	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+19	main	GET	/api/restaurant/1/menu	200	MenuController.getMenuByRestaurant
+20	main	GET	/api/csrf	200	HealthController.csrf
+21	main	POST	/api/cart	200	CartController.addToCart
+22	main	GET	/api/cart	200	CartController.getCart
+23	main	POST	/api/cart	200	CartController.addToCart
+24	main	GET	/api/cart	200	CartController.getCart
+25	main	GET	/api/cart	200	CartController.getCart
+26	main	DELETE	/api/cart/1	200	CartController.removeFromCart
+27	main	GET	/api/cart	200	CartController.getCart
+28	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+29	main	GET	/api/restaurant/9/menu	200	MenuController.getMenuByRestaurant
+30	main	POST	/api/cart	200	CartController.addToCart
+31	main	GET	/api/cart	200	CartController.getCart
+32	main	POST	/api/cart/checkout	200	CartController.checkout
+33	main	GET	/api/cart	200	CartController.getCart
+34	main	GET	/api/cart	200	CartController.getCart
+35	main	POST	/api/logout	200	Spring Security (logout)
+36	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+37	main	GET	/api/restaurants/menu	200	MenuController.getMenuForAllRestaurants
+38	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+39	main	GET	/api/csrf	200	HealthController.csrf
+40	main	POST	/api/login	200	Spring Security (formLogin)
+41	main	GET	/api/cart	200	CartController.getCart
+42	second	GET	/api/cart	200	CartController.getCart
+43	second	GET	/api/csrf	200	HealthController.csrf
+44	second	POST	/api/logout	200	Spring Security (logout)
+45	second	GET	/api/cart	401	Spring Security (authenticationEntryPoint)
+46	main	GET	/api/cart	401	Spring Security (authenticationEntryPoint)

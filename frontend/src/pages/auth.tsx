@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { FoodImage, Loading } from '@/components/feedback'
 import { api } from '@/lib/api'
+import { usePageTitle } from '@/lib/presentation'
 import { useSession } from '@/lib/session'
 
 function destination(path: string | null) {
@@ -15,6 +16,8 @@ function destination(path: string | null) {
 }
 
 export default function AuthPage({ signup = false }: { signup?: boolean }) {
+  const title = signup ? 'Create an account' : 'Sign in'
+  usePageTitle(title)
   const [params] = useSearchParams()
   const redirect = destination(params.get('redirect'))
   const suffix = redirect === '/' ? '' : '?redirect=' + encodeURIComponent(redirect)
@@ -51,7 +54,6 @@ export default function AuthPage({ signup = false }: { signup?: boolean }) {
   }
   if (session.cart.isPending) return <Loading />
   if (session.cart.data) return <Navigate to={redirect} replace />
-  const title = signup ? 'Create an account' : 'Sign in'
   return (
     <>
       <Link className="back" to="/"><ArrowLeft size={17} /> Browse restaurants</Link>

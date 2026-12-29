@@ -15,11 +15,17 @@ def run():
     user = Client(base)
     wait_until_ready(user)
     catalog = user.request("GET", "/api/restaurants/menu")
-    assert len(catalog) == 6
+    assert len(catalog) == len({restaurant["name"] for restaurant in catalog}) == 12
+    for restaurant in catalog:
+        menu = restaurant["menu_items"]
+        assert len(menu) == len({item["name"] for item in menu}) == 9, restaurant["name"]
+        assert user.request("GET", f"/api/restaurant/{restaurant['id']}/menu") == menu
     dishes = [dish for restaurant in catalog for dish in restaurant["menu_items"]]
-    assert len(dishes) == 12
+    assert len({dish["id"] for dish in dishes}) == 108
+    assert len({dish["image_url"] for dish in dishes}) == 108
+    assert all(dish["price"] > 0 and dish["description"].strip() for dish in dishes)
     for path in {row["image_url"] for row in catalog + dishes}:
-        assert path.startswith("/images/")
+        assert path.startswith("/images/") and path.endswith(".jpg"), path
         with urlopen(base + path, timeout=10) as response:
             assert response.headers.get_content_type() == "image/jpeg" and response.read(2) == b"\xff\xd8", path
     with urlopen(base + "/", timeout=10) as response:

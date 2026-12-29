@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, LoaderCircle, MapPin, Phone, Plus, ShoppingBag }
 import { toast } from 'sonner'
 import { Empty, Failure, FoodImage, Loading, Save, SearchBox } from '@/components/feedback'
 import { api, ApiError } from '@/lib/api'
-import { countItems, cuisine, money, useFilters } from '@/lib/presentation'
+import { countItems, cuisine, money, useFilters, usePageTitle } from '@/lib/presentation'
 import { useCartMutation, useMenus, useRestaurants } from '@/lib/queries'
 import { useSession } from '@/lib/session'
 import type { MenuItem } from '@/lib/types'
@@ -17,11 +17,13 @@ export default function RestaurantPage() {
   const restaurants = useRestaurants()
   const menu = useMenus(restaurantId)
   const add = useCartMutation(api.addItemToCart)
-  const { query, term, update } = useFilters()
+  const { query, term, matches, update } = useFilters()
   const cart = session.cart.data
   const count = countItems(cart)
   const login = '/login?redirect=' + encodeURIComponent(pathname + search)
   const restaurant = restaurants.data?.find(item => item.id === restaurantId)
+  const missing = (restaurants.isSuccess && !restaurant) || (menu.error instanceof ApiError && menu.error.status === 404)
+  usePageTitle(missing ? 'Restaurant not found' : restaurant?.name ?? 'Restaurant menu')
 
   async function addDish(item: MenuItem) {
     if (!cart) return navigate(login)
@@ -40,14 +42,12 @@ export default function RestaurantPage() {
 
   if (restaurants.isPending) return <Loading />
   if (restaurants.isError) return <Failure error={restaurants.error} retry={restaurants.refetch} />
-  if (!restaurant || (menu.error instanceof ApiError && menu.error.status === 404)) {
+  if (!restaurant || missing) {
     return <Empty title="Restaurant not found" detail="Try another restaurant."><Link className="button" to="/">Browse restaurants</Link></Empty>
   }
   if (menu.isPending) return <Loading />
   if (menu.isError) return <Failure error={menu.error} retry={menu.refetch} />
-  const dishes = menu.data.filter(dish =>
-    [dish.name, dish.description].some(field => field?.toLowerCase().includes(term))
-  )
+  const dishes = menu.data.filter(dish => matches(dish.name) || matches(dish.description))
 
   return (
     <>
@@ -63,7 +63,12 @@ export default function RestaurantPage() {
         <Save id={restaurantId} name={restaurant.name} />
       </section>
       <div className="row menu-heading">
-        <h2>Menu <span className="result-count">{dishes.length}</span></h2>
+        <div className="row">
+          <h2 aria-live="polite">Menu <span className="result-count">{dishes.length}</span></h2>
+          {term && dishes.length > 0 && dishes.length < menu.data.length && (
+            <button className="menu-reset" onClick={() => update('q', '')}>Show all {menu.data.length} items</button>
+          )}
+        </div>
         <SearchBox value={query} label="Search this menu" onChange={value => update('q', value)} />
       </div>
       {dishes.length === 0 && (

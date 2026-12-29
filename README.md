@@ -1,6 +1,6 @@
 # MealRoute
 
-Order from six fictional Berkeley restaurants. Search by dish, save a restaurant, and come back to a cart that stays with your account. The demo runs as a single Spring Boot application backed by PostgreSQL.
+Explore 108 menu items across 12 fictional Berkeley restaurants. Search for **Mapo tofu** to open Red Lantern Sichuan's filtered menu, or clear the search to see all nine dishes. Save a restaurant and come back to a cart that stays with your account. The demo runs as a single Spring Boot application backed by PostgreSQL.
 
 <p>
   <img src="frontend/public/images/bowl.jpg" width="32%" alt="Garden grain bowl at Campus Kitchen">
@@ -8,7 +8,7 @@ Order from six fictional Berkeley restaurants. Search by dish, save a restaurant
   <img src="frontend/public/images/pizza.jpg" width="32%" alt="Margherita pizza at Golden Crust Pizza">
 </p>
 
-[Run locally](#run-locally) · [Browser walkthrough](docs/SHOWCASE.md) · [API](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [AWS deployment](docs/DEPLOYMENT.md)
+[Run locally](#run-locally) · [Browser walkthrough](docs/SHOWCASE.md) · [API](docs/API.md) · [Request trace](docs/api-trace.tsv) · [Architecture](docs/ARCHITECTURE.md) · [AWS deployment](docs/DEPLOYMENT.md)
 
 ## Run locally
 
@@ -34,7 +34,9 @@ Open [MealRoute](http://127.0.0.1:8080/) after startup. By default, Compose bind
 
 </details>
 
-Choose **Sign in → Create an account**, register with a test email and a unique demo password, then sign in. Add a dish twice to see the line quantity change. **Place order** clears the cart and shows a receipt. Payments, delivery and a permanent order ledger are outside this demo.
+Search from any page using the header. Press Enter to search the whole catalog. On the home page, results update as you type. **Clear filters** resets the search, cuisine and sort order together. Each restaurant also has a separate search for its own menu.
+
+Choose **Sign in → Create an account**, register with a test email and a unique demo password, then sign in. Add a dish twice to see the line quantity change. **Place order** clears the cart and shows a receipt with the local date and time. Payments, delivery and a permanent order ledger are outside this demo.
 
 Run `docker compose down` to stop the demo and keep its data. Avoid the volume deletion flag if you want to keep accounts and carts.
 

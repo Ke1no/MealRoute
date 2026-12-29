@@ -26,4 +26,10 @@ The browser uses `/api`. During development, Vite removes that prefix. The packa
 
 Invalid input returns 400, rejected credentials or a missing session return 401, and absent or invalid CSRF tokens return 403. Unknown menu or cart items return 404. An email already in use returns 409.
 
-See [the HTTP test](../scripts/smoke_test.py) for an executable client and [the browser test](../scripts/browser_test.py) for the exact method, path and status trace written to `artifacts/api-trace.tsv`. Neither records passwords or cookie values.
+## Recorded browser requests
+
+The [archived trace](api-trace.tsv) lists requests from the two-tab ordering walkthrough in send order. Match the final column to [HealthController](../backend/src/main/java/com/laioffer/onlineorder/controller/HealthController.java), [MenuController](../backend/src/main/java/com/laioffer/onlineorder/controller/MenuController.java), [CustomerController](../backend/src/main/java/com/laioffer/onlineorder/controller/CustomerController.java) and [CartController](../backend/src/main/java/com/laioffer/onlineorder/controller/CartController.java). The handler names are mapped from method, path and response status.
+
+[AppConfig](../backend/src/main/java/com/laioffer/onlineorder/AppConfig.java) configures Spring Security to handle login and logout. A guest cart request stops at the authentication entry point with 401 before MVC calls `CartController.getCart`. The deliberate wrong-password attempt also returns 401.
+
+See [the HTTP test](../scripts/smoke_test.py) for an executable client and [the browser test](../scripts/browser_test.py) for the trace generator. The [walkthrough](SHOWCASE.md#read-the-trace) describes reproduction and privacy limits.

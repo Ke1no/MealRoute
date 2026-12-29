@@ -1,13 +1,45 @@
+import { startTransition, useEffect, useOptimistic } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { Cart, Restaurant } from './types'
+
+export function usePageTitle(title: string) {
+  useEffect(() => {
+    document.title = 'MealRoute • ' + title
+    return () => { document.title = 'MealRoute' }
+  }, [title])
+}
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 export const money = (price: number) => currency.format(price)
 export const countItems = (cart?: Cart | null) =>
   cart?.order_items.reduce((count, item) => count + item.quantity, 0) ?? 0
 
+// The API doesn't supply a cuisine. Keep it stable when a shop adds a dish from another cuisine.
+const catalog = new Map([
+  ['Campus Kitchen', 'Healthy'],
+  ['Noodle House', 'Asian'],
+  ['Golden Crust Pizza', 'Pizza'],
+  ['Cedar & Sumac', 'Mediterranean'],
+  ['Taqueria Azul', 'Mexican'],
+  ['Kumo Sushi', 'Asian'],
+  ['Griddle & Bun', 'Burgers'],
+  ['Honeycrumb Bakery', 'Dessert'],
+  ['Red Lantern Sichuan', 'Chinese'],
+  ['Seoul Crunch', 'Korean'],
+  ['Saffron Table', 'Indian'],
+  ['Pearl & Pour', 'Café'],
+])
+
+export const categories = ['All', ...new Set(catalog.values())]
+
 export function cuisine(restaurant: Restaurant) {
+  const known = catalog.get(restaurant.name)
+  if (known) return known
   const words = [restaurant.name, ...restaurant.menu_items.map(item => item.name)].join(' ')
+  if (/sichuan|chinese|mapo tofu/i.test(words)) return 'Chinese'
+  if (/korean|bibimbap|bulgogi/i.test(words)) return 'Korean'
+  if (/indian|biryani|tikka masala/i.test(words)) return 'Indian'
+  if (/caf[eé]|coffee|boba|milk tea/i.test(restaurant.name)) return 'Café'
   if (/pizza|pizzeria/i.test(words)) return 'Pizza'
   if (/taco|taqueria|mexican|burrito/i.test(words)) return 'Mexican'
   if (/falafel|mezze|sumac|hummus/i.test(words)) return 'Mediterranean'
@@ -18,19 +50,26 @@ export function cuisine(restaurant: Restaurant) {
   return 'Other'
 }
 
-export const categories = ['All', 'Healthy', 'Asian', 'Pizza', 'Mediterranean', 'Mexican', 'Burgers', 'Dessert']
+function searchable(text: string) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
 
 export function useFilters() {
-  const [params, setParams] = useSearchParams()
+  const [url, setParams] = useSearchParams()
+  // Echo each keystroke while the router commits the new URL in a transition.
+  const [params, preview] = useOptimistic(url)
   function update(name: string, value: string) {
-    setParams(previous => {
-      const next = new URLSearchParams(previous)
-      if (value) next.set(name, value)
-      else next.delete(name)
-      return next
-    }, { replace: true })
+    const next = new URLSearchParams(params)
+    if (value) next.set(name, value)
+    else next.delete(name)
+    startTransition(() => {
+      preview(next)
+      setParams(next, { replace: true })
+    })
   }
   const query = params.get('q') ?? ''
-  const term = query.toLowerCase().trim()
-  return { params, update, query, term }
+  const term = searchable(query.trim())
+  const matches = (value?: string) => !term || searchable(value ?? '').includes(term)
+  const clear = () => setParams({}, { replace: true })
+  return { params, update, clear, query, term, matches }
 }

@@ -3,11 +3,21 @@ import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router
 import { Layout } from '@/components/layout'
 import { Empty, Failure, Loading } from '@/components/feedback'
 import { DiscoverPage } from '@/pages/discover'
+import { usePageTitle } from '@/lib/presentation'
 import { useSession } from '@/lib/session'
 
 const RestaurantPage = lazy(() => import('@/pages/restaurant'))
 const AuthPage = lazy(() => import('@/pages/auth'))
 const CartPage = lazy(() => import('@/pages/cart'))
+
+function NotFound() {
+  usePageTitle('Page not found')
+  return (
+    <Empty title="404 · Page not found" detail="We couldn’t find that page.">
+      <Link className="button" to="/">Browse restaurants</Link>
+    </Empty>
+  )
+}
 
 function ProtectedRoute() {
   const { cart } = useSession()
@@ -32,11 +42,7 @@ export default function App() {
           <Route path="checkout" element={<CartPage key="checkout" mode="checkout" />} />
           <Route path="order-confirmation" element={<CartPage key="receipt" mode="receipt" />} />
         </Route>
-        <Route path="*" element={
-          <Empty title="404 · Page not found" detail="We couldn’t find that page.">
-            <Link className="button" to="/">Browse restaurants</Link>
-          </Empty>
-        } />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )

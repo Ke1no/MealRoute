@@ -6,11 +6,12 @@ import { Empty, FoodImage } from '@/components/feedback'
 import { api } from '@/lib/api'
 import { useCartMutation } from '@/lib/queries'
 import { useSession } from '@/lib/session'
-import { countItems, money } from '@/lib/presentation'
+import { countItems, money, usePageTitle } from '@/lib/presentation'
 import type { Cart } from '@/lib/types'
 
 type Mode = 'cart' | 'checkout' | 'receipt'
-type Receipt = { epoch: string; snapshot: Cart }
+type Receipt = { epoch: string; snapshot: Cart; placedAt: string }
+const localTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function CartPage({ mode }: { mode: Mode }) {
   const navigate = useNavigate()
@@ -27,14 +28,19 @@ export default function CartPage({ mode }: { mode: Mode }) {
     ? (state?.epoch === session.epoch ? state?.snapshot : null)
     : session.cart.data
   const count = countItems(cart)
+  const title = receipt ? 'Order confirmed' : checkout ? 'Checkout' : 'Your cart'
+  usePageTitle(receipt && !count ? 'No receipt available' : title)
+  const placedAt = receipt && cart && state?.placedAt ? new Date(state.placedAt) : null
 
   async function confirm(snapshot: Cart) {
     if (placing.current || session.busy || uncertain) return
     placing.current = true
-    const receiptState: Receipt = { epoch: session.epoch, snapshot: structuredClone(snapshot) }
+    const items = structuredClone(snapshot)
     try {
       await order.mutateAsync()
-      if (session.isCurrent()) navigate('/order-confirmation', { state: receiptState, replace: true })
+      if (!session.isCurrent()) return
+      const receiptState: Receipt = { epoch: session.epoch, snapshot: items, placedAt: new Date().toISOString() }
+      navigate('/order-confirmation', { state: receiptState, replace: true })
     } catch {
       if (session.isCurrent()) setUncertain(true)
     }
@@ -70,7 +76,7 @@ export default function CartPage({ mode }: { mode: Mode }) {
         </Link>
       )}
       {receipt && <div className="success-mark"><Check size={30} /></div>}
-      <h1>{receipt ? 'Order confirmed' : checkout ? 'Checkout' : 'Your cart'}</h1>
+      <h1>{title}</h1>
       {receipt && <p className="subtitle">Your demo order is complete. No payment was taken.</p>}
       <div className="order-layout">
         <section aria-label="Dishes" className="lines">
@@ -93,6 +99,11 @@ export default function CartPage({ mode }: { mode: Mode }) {
         </section>
         <aside className="summary">
           <h2>{receipt ? 'Receipt' : 'Order summary'}</h2>
+          {placedAt && Number.isFinite(placedAt.getTime()) && (
+            <div className="row placed-at"><span>Placed</span>
+              <time dateTime={placedAt.toISOString()}>{localTime.format(placedAt)}</time>
+            </div>
+          )}
           <div className="row"><span>Total items</span><span>{count}</span></div>
           <div className="row total"><strong>Total</strong><strong>{money(cart.total_price)}</strong></div>
           {receipt ? (
