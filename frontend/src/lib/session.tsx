@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
-import { cartKey, verifySession } from './queries'
+import { cartChanges, cartKey, verifySession } from './queries'
 import { sessionKey } from './storage'
 import type { Cart, Credentials } from './types'
 
@@ -29,6 +29,14 @@ function useSessionState() {
   const writing = useIsMutating({ mutationKey: ['cart-write', epoch] }) > 0
   const isCurrent = () => epoch === sessionKey.get()
   const username = displayName(epoch)
+
+  useEffect(() => {
+    function refresh(event: MessageEvent) {
+      if (event.data === epoch) void client.invalidateQueries({ queryKey: cartKey(epoch) })
+    }
+    cartChanges?.addEventListener('message', refresh)
+    return () => cartChanges?.removeEventListener('message', refresh)
+  }, [client, epoch])
 
   // Never store a password, auth cookie, cart, or receipt in web storage.
   function publish(next: Cart | null, email = '') {

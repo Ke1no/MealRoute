@@ -73,7 +73,7 @@ export function DiscoverPage({ savedOnly = false }: { savedOnly?: boolean }) {
             onClick={() => update('category', name === 'All' ? '' : name)}>{name}</button>
         ))}
       </div>
-      {restaurants.isPending ? <Loading /> : (
+      {restaurants.isPending ? <Loading count={savedOnly ? Math.min(ids.size, 6) : 6} /> : (
         <section>
           <div className="row section-heading">
             <h2 aria-live="polite">{term || category !== 'All' ? 'Results' : savedOnly ? 'Favorites' : 'All restaurants'}

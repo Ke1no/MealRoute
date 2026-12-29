@@ -86,7 +86,7 @@ header { background: var(--paper); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 780; font-size: 1.5rem; letter-spacing: -.055em; gap: 10px; }
 .location { gap: 7px; padding-left: 24px; border-left: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
 nav { margin-left: auto; gap: 24px; font-size: .92rem; font-weight: 600; }
-.nav-placeholder { width: 54px; height: 20px; border-radius: 10px; }
+.nav-placeholder { width: 3.12em; height: 20px; border-radius: 10px; }
 .nav-saved, .nav-account { gap: 7px; min-height: 44px; }
 .nav-account span { max-width: 154px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nav-cart { gap: 8px; font-size: .9rem; padding: 10px 16px; }
@@ -228,6 +228,7 @@ dialog::backdrop { background: #13261dc2; }
 }
 .save:hover, .save[aria-pressed=true] { background: #fff3eb; color: var(--clay); }
 .loading { margin-block: 36px; }
+.categories + .loading { margin-top: 82px; }
 .skeleton { background: #e7eade; animation: pulse 1.2s ease-in-out alternate infinite; }
 .cards .skeleton { border-radius: 20px; aspect-ratio: 1.12; }
 @keyframes pulse { to { opacity: .42; } }
@@ -362,6 +363,7 @@ dialog::backdrop { background: #13261dc2; }
   .card-text { padding: 16px; }
   .cards { gap: 17px; }
   .section-heading { padding: 24px 0 18px; }
+  .categories + .loading { margin-top: 65px; }
   .section-heading h2 { font-size: 1.17rem; }
   .sort { font-size: .81rem; gap: 3px; }
   .result-count { margin-left: 6px; vertical-align: 1px; height: 21px; min-width: 21px; font-size: .75rem; }

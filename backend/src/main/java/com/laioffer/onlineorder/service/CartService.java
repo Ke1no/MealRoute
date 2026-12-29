@@ -4,6 +4,7 @@ import com.laioffer.onlineorder.entity.CartEntity;
 import com.laioffer.onlineorder.entity.MenuItemEntity;
 import com.laioffer.onlineorder.entity.OrderItemEntity;
 import com.laioffer.onlineorder.model.CartDto;
+import com.laioffer.onlineorder.model.CheckoutBody;
 import com.laioffer.onlineorder.model.OrderItemDto;
 import com.laioffer.onlineorder.repository.CartRepository;
 import com.laioffer.onlineorder.repository.MenuItemRepository;
@@ -88,8 +89,24 @@ public class CartService {
 
     @CacheEvict(cacheNames = "cart", key = "#p0")
     @Transactional
-    public void clearCart(long customerId) {
+    public void clearCart(long customerId, CheckoutBody expected) {
         CartEntity cart = requireCart(carts.lockByCustomerId(customerId));
+        // Compare under the same lock as add/remove. A second tab can change the cart at any time.
+        List<OrderItemEntity> lines = orderItems.getAllByCartId(cart.id());
+        if (lines.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cart is empty");
+        }
+        // Bodyless requests remain supported for the course API. The UI always sends its snapshot.
+        if (expected != null) {
+            Map<Long, Integer> quantities = expected.quantities();
+            if (expected.totalPrice() == null || quantities == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected total_price and quantities");
+            }
+            if (cart.totalPrice().compareTo(expected.totalPrice()) != 0 || quantities.size() != lines.size()
+                    || lines.stream().anyMatch(line -> !line.quantity().equals(quantities.get(line.id())))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cart has changed");
+            }
+        }
         orderItems.deleteByCartId(cart.id());
         carts.updateTotalPrice(cart.id(), BigDecimal.ZERO);
     }

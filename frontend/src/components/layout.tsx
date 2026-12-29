@@ -28,10 +28,10 @@ function Dialog({ title, children, trigger, className, testId, locked = false, o
   locked?: boolean; onClose?: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const { pathname } = useLocation()
+  const { key } = useLocation()
   useEffect(() => {
     if (!locked) ref.current?.close()
-  }, [pathname])
+  }, [key])
   return (
     <>
       <button data-testid={testId} className={className} onClick={() => ref.current?.showModal()}

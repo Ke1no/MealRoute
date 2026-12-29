@@ -32,4 +32,4 @@ The browser test records every same-origin `/api/` request across both tabs in `
 | 35–41 | Sign out, verify guest access, return to the protected cart and sign in again |
 | 42–46 | Use Switch account in the second tab and observe guest cart responses in both tabs |
 
-After recording stops, the same test holds the logout request and returns a simulated 503 for each account action. It checks that Escape, the backdrop and the close button cannot dismiss the pending dialog. It then verifies the inline error and retries against the real server. These injected failures are outside the archive.
+After recording stops, the test delays a checkout request while another tab adds a dish. The server must return 409, preserve both items and let the user review the updated total. The test disconnects the browser during checkout and logout. It checks that reconnection never submits an order and that a failed logout unlocks the dialog. It also holds the logout request and returns a simulated 503 for each account action to check Escape, the backdrop, the close button, inline errors and retry. These failure scenarios are outside the archive.

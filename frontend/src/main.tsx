@@ -10,8 +10,9 @@ import './index.css'
 
 const client = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1 },
-    mutations: { retry: false, gcTime: 0 },
+    // Let fetch report a lost connection. Never queue a checkout or an account change for reconnect.
+    queries: { networkMode: 'always', refetchOnReconnect: true, retry: 1 },
+    mutations: { networkMode: 'always', retry: false, gcTime: 0 },
   },
 })
 

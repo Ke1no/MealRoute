@@ -2,7 +2,7 @@
 
 Run after smoke_test.py. Install via pip install playwright and
 python -m playwright install --with-deps chromium. The archived flow uses real
-APIs. A separate check injects a slow, failed logout after recording stops.
+APIs. Race, disconnect and failure checks are separate from the recording.
 """
 
 from pathlib import Path
@@ -275,12 +275,76 @@ def exercise(page: Page, base: str):
     return email, password
 
 
-def exercise_logout_failure(page: Page, email: str, password: str):
+def exercise_cart_recovery(page: Page, base: str):
+    """Use two tabs and delay checkout so a real cart change lands before it."""
+    by_id = page.get_by_test_id
+    page.goto(base + "/restaurants/9?q=Mapo+tofu")
+    by_id("add-item").click()
+    expect(by_id("cart-count")).to_have_text("1")
+    by_id("cart-link").click()
+    expect(page).to_have_url(base + "/cart")
+    by_id("account-menu").click()
+    dialog = page.get_by_role("dialog", name="Your account")
+    dialog.get_by_role("link", name="View your cart").click()
+    expect(dialog).not_to_be_visible()
+    by_id("checkout").click()
+    expect(by_id("place-order")).to_be_enabled()
+
+    other = page.context.new_page()
+    try:
+        other.goto(base + "/restaurants/9?q=Mapo+tofu")
+        expect(other.get_by_test_id("cart-count")).to_have_text("1")
+        pending = []
+        page.route("**/api/cart/checkout", lambda route: pending.append(route), times=1)
+        with page.expect_request("**/api/cart/checkout"):
+            by_id("place-order").click()
+        expect(by_id("place-order")).to_be_disabled()
+        other.get_by_test_id("add-item").click()
+        expect(other.get_by_test_id("cart-count")).to_have_text("2")
+        expect(by_id("cart-count")).to_have_text("2")
+        with page.expect_response("**/api/cart/checkout") as checkout:
+            pending[0].continue_()
+        assert checkout.value.status == 409
+        expect(page).to_have_url(base + "/cart")
+        expect(page.locator("aside")).to_contain_text("$29.50")
+        expect(page.get_by_text("Your cart changed.", exact=False)).to_be_visible()
+
+        by_id("checkout").click()
+        expect(by_id("place-order")).to_be_enabled()
+        page.context.set_offline(True)
+        try:
+            by_id("place-order").click()
+            expect(page.get_by_role("button", name="Try again")).to_be_visible()
+        finally:
+            page.context.set_offline(False)
+        expect(by_id("place-order")).to_be_enabled()
+        expect(by_id("cart-count")).to_have_text("2")
+        other.get_by_test_id("cart-link").click()
+        other.get_by_test_id("remove-item").click()
+        expect(other.get_by_test_id("cart-count")).to_have_text("0")
+        expect(by_id("cart-count")).to_have_text("0")
+        expect(page.get_by_role("heading", name="Your cart is empty")).to_be_visible()
+        expect(by_id("place-order")).to_have_count(0)
+    finally:
+        other.close()
+
+
+def exercise_logout_failure(page: Page):
     """Hold the response to exercise all dismissal controls, then fail and retry."""
-    login(page, email, password)
     account = page.get_by_test_id("account-menu")
     dialog = page.get_by_role("dialog", name="Your account")
     close = dialog.get_by_role("button", name="Close")
+    account.click()
+    page.context.set_offline(True)
+    try:
+        dialog.get_by_role("button", name="Log out").click()
+        expect(dialog.get_by_role("alert")).to_contain_text("connection")
+        expect(close).to_be_enabled()
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+    finally:
+        page.context.set_offline(False)
+    expect(page.get_by_role("heading", name="Your cart is empty")).to_be_visible()
     for action in ("Switch account", "Log out"):
         account.click()
         expect(dialog.get_by_role("alert")).to_have_count(0)
@@ -353,7 +417,11 @@ def run(base: str):
             assert any(m == "DELETE" and "/cart/" in p and s == 200 for m, p, s, _ in trace)
             assert any(m == "POST" and p == "/api/login" and s == 401 for m, p, s, _ in trace)
             print(f"PASS: global and menu search, filters, titles, auth, cart, timed receipt, logout ({len(trace)} API responses)")
-            exercise_logout_failure(page, email, password)
+            login(page, email, password)
+            expect(page.get_by_test_id("account-menu")).to_be_visible()
+            exercise_cart_recovery(page, base.rstrip("/"))
+            print("PASS: tab sync, stale checkout rejection, offline recovery without replay")
+            exercise_logout_failure(page)
             assert not errors, errors
             print("PASS: pending logout and switch account, inline errors and recovery")
         except Exception:

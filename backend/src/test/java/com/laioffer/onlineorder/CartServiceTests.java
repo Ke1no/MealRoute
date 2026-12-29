@@ -3,6 +3,7 @@ package com.laioffer.onlineorder;
 import com.laioffer.onlineorder.entity.CartEntity;
 import com.laioffer.onlineorder.entity.MenuItemEntity;
 import com.laioffer.onlineorder.entity.OrderItemEntity;
+import com.laioffer.onlineorder.model.CheckoutBody;
 import com.laioffer.onlineorder.repository.CartRepository;
 import com.laioffer.onlineorder.repository.MenuItemRepository;
 import com.laioffer.onlineorder.repository.OrderItemRepository;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -129,12 +131,38 @@ class CartServiceTests {
 
     @Test
     void checkoutClearsOnlyTheAuthenticatedCustomersCart() {
-        lockCart("13.37");
+        lockCart("5.10");
+        when(orders.getAllByCartId(CART)).thenReturn(List.of(new OrderItemEntity(31L, 7L, CART, PRICE, 1)));
 
-        service.clearCart(CUSTOMER);
+        service.clearCart(CUSTOMER, new CheckoutBody(new BigDecimal("5.1"), Map.of(31L, 1)));
 
         verify(orders).deleteByCartId(CART);
         verifyTotal("0.00");
+    }
+
+    @Test
+    void checkoutRejectsChangesEvenWhenTheTotalIsUnchanged() {
+        lockCart("5.10");
+        when(orders.getAllByCartId(CART)).thenReturn(List.of(new OrderItemEntity(31L, 7L, CART, PRICE, 1)));
+        for (var expected : List.of(
+                new CheckoutBody(PRICE, Map.of(31L, 2)),
+                new CheckoutBody(PRICE, Map.of(32L, 1)),
+                new CheckoutBody(PRICE, Map.of(31L, 1, 32L, 1)),
+                new CheckoutBody(BigDecimal.ONE, Map.of(31L, 1)))) {
+            var error = assertThrows(ResponseStatusException.class, () -> service.clearCart(CUSTOMER, expected));
+            assertEquals(409, error.getStatusCode().value());
+        }
+        verify(orders, never()).deleteByCartId(any());
+        verify(carts, never()).updateTotalPrice(any(), any());
+    }
+
+    @Test
+    void emptyCheckoutCannotGenerateASecondConfirmation() {
+        lockCart("0.00");
+        when(orders.getAllByCartId(CART)).thenReturn(List.of());
+        var error = assertThrows(ResponseStatusException.class, () -> service.clearCart(CUSTOMER, null));
+        assertEquals(409, error.getStatusCode().value());
+        verify(orders, never()).deleteByCartId(any());
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -156,11 +184,12 @@ class CartServiceTests {
             var line = new OrderItemEntity(31L, 7L, CART, PRICE, 1);
             when(carts.getByCustomerId(56L)).thenReturn(new CartEntity(29L, 56L, BigDecimal.ZERO));
             when(carts.getByCustomerId(CUSTOMER)).thenReturn(empty).thenReturn(full).thenReturn(empty);
-            when(carts.lockByCustomerId(CUSTOMER)).thenReturn(empty).thenReturn(full).thenReturn(empty);
+            when(carts.lockByCustomerId(CUSTOMER)).thenReturn(empty).thenReturn(full).thenReturn(empty).thenReturn(full);
             when(menus.findById(7L)).thenReturn(Optional.of(soup));
-            when(orders.findByCartIdAndMenuItemId(CART, 7L)).thenReturn(null).thenReturn(line);
+            when(orders.findByCartIdAndMenuItemId(CART, 7L)).thenReturn(null).thenReturn(line).thenReturn(null);
             when(orders.getAllByCartId(29L)).thenReturn(List.of());
-            when(orders.getAllByCartId(CART)).thenReturn(List.of()).thenReturn(List.of(line)).thenReturn(List.of());
+            when(orders.getAllByCartId(CART)).thenReturn(List.of()).thenReturn(List.of(line))
+                    .thenReturn(List.of()).thenReturn(List.of(line)).thenReturn(List.of());
             when(menus.findAllById(Set.of(7L))).thenReturn(List.of(soup));
 
             assertEquals(29L, cached.getCart(56L).id());
@@ -172,7 +201,8 @@ class CartServiceTests {
             assertEquals(PRICE, cached.getCart(CUSTOMER).totalPrice());
             cached.removeMenuItemFromCart(CUSTOMER, 7L);
             assertEquals(List.of(), cached.getCart(CUSTOMER).orderItems());
-            cached.clearCart(CUSTOMER);
+            cached.addMenuItemToCart(CUSTOMER, 7L);
+            cached.clearCart(CUSTOMER, null);
             assertEquals(BigDecimal.ZERO, cached.getCart(CUSTOMER).totalPrice());
             verify(carts, times(4)).getByCustomerId(CUSTOMER);
             assertEquals(29L, cached.getCart(56L).id());

@@ -2,6 +2,7 @@ package com.laioffer.onlineorder.controller;
 
 import com.laioffer.onlineorder.model.AddToCartBody;
 import com.laioffer.onlineorder.model.CartDto;
+import com.laioffer.onlineorder.model.CheckoutBody;
 import com.laioffer.onlineorder.service.CartService;
 import com.laioffer.onlineorder.service.CustomerService;
 import java.security.Principal;
@@ -43,8 +44,8 @@ public class CartController {
     }
 
     @PostMapping("/cart/checkout")
-    public void checkout(Principal user) {
-        carts.clearCart(customerId(user));
+    public void checkout(Principal user, @RequestBody(required = false) CheckoutBody expected) {
+        carts.clearCart(customerId(user), expected);
     }
 
     private long customerId(Principal user) {

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Empty, FoodImage } from '@/components/feedback'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { useCartMutation } from '@/lib/queries'
 import { useSession } from '@/lib/session'
 import { countItems, money, usePageTitle } from '@/lib/presentation'
@@ -20,7 +20,7 @@ export default function CartPage({ mode }: { mode: Mode }) {
   const placing = useRef(false)
   const [uncertain, setUncertain] = useState(false)
   const remove = useCartMutation(api.removeItem)
-  const order = useCartMutation<void>(api.checkout)
+  const order = useCartMutation(api.checkout)
   const receipt = mode === 'receipt'
   const checkout = mode === 'checkout'
   const state = location.state as Receipt | null
@@ -37,12 +37,18 @@ export default function CartPage({ mode }: { mode: Mode }) {
     placing.current = true
     const items = structuredClone(snapshot)
     try {
-      await order.mutateAsync()
+      await order.mutateAsync(items)
       if (!session.isCurrent()) return
       const receiptState: Receipt = { epoch: session.epoch, snapshot: items, placedAt: new Date().toISOString() }
       navigate('/order-confirmation', { state: receiptState, replace: true })
-    } catch {
-      if (session.isCurrent()) setUncertain(true)
+    } catch (error) {
+      if (!session.isCurrent()) return
+      if (error instanceof ApiError && error.status === 409) {
+        navigate('/cart', { replace: true })
+        toast.error(error.message)
+      } else {
+        setUncertain(true)
+      }
     }
   }
 

@@ -34,11 +34,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }> {
   }
 }
 
-export function Loading() {
+export function Loading({ count = 3 }: { count?: number }) {
   return (
     <div className="cards loading" role="status">
       <span className="sr-only">Loading…</span>
-      {[1, 2, 3].map(n => <div className="skeleton" key={n} />)}
+      {Array.from({ length: count }, (_, index) => <div className="skeleton" key={index} />)}
     </div>
   )
 }

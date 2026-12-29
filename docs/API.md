@@ -13,7 +13,7 @@ The browser uses `/api`. During development, Vite removes that prefix. The packa
 | GET | `/cart` | CartController.getCart | 200 with `id`, `total_price` and `order_items` |
 | POST | `/cart` | CartController.addToCart | 200 after adding one unit |
 | DELETE | `/cart/{menuItemId}` | CartController.removeFromCart | 200 after deleting the whole line |
-| POST | `/cart/checkout` | CartController.checkout | 200 after clearing the cart |
+| POST | `/cart/checkout` | CartController.checkout | 200 after clearing a nonempty, matching cart |
 | POST | `/logout` | Spring Security logout | 200 after clearing the session |
 
 ## Cookie flow for Postman and scripts
@@ -22,7 +22,8 @@ The browser uses `/api`. During development, Vite removes that prefix. The packa
 2. POST JSON to `/signup` with `email`, `first_name`, `last_name` and `password`. The server normalizes the email. Names must be nonblank and up to 100 characters. Use at least eight password characters and at most 72 UTF-8 bytes. Registration creates an empty cart. It leaves the user signed out.
 3. POST form fields `username` (the email) and `password` as `application/x-www-form-urlencoded` to `/login`. Get a new CSRF token after login and logout. Keep the session cookie private.
 4. Find a menu item's `id` in `/restaurants/menu`. POST `{"menu_id":1}` to `/cart`, replacing 1 with that ID. Repeat to increment quantity. Prices and customer IDs come from the server.
-5. A cart line contains `order_item_id`, `menu_item_id`, `restaurant_id`, `quantity`, unit `price`, `menu_item_name`, `menu_item_description` and `menu_item_image_url`. Use the menu item ID for deletion. Checkout and logout accept an empty body.
+5. A cart line contains `order_item_id`, `menu_item_id`, `restaurant_id`, `quantity`, unit `price`, `menu_item_name`, `menu_item_description` and `menu_item_image_url`. Use the menu item ID for deletion.
+6. At checkout, the browser sends the displayed total and a quantity for each **order line ID**, for example `{"total_price":29.50,"quantities":{"31":2}}`. The server compares these values with the locked cart. A changed or empty cart returns 409 and leaves the cart intact. Read the cart again and ask the user to review it before resubmitting. The original bodyless course request still checks for an empty cart but cannot detect a changed nonempty cart. Logout accepts an empty body.
 
 Invalid input returns 400, rejected credentials or a missing session return 401, and absent or invalid CSRF tokens return 403. Unknown menu or cart items return 404. An email already in use returns 409.
 

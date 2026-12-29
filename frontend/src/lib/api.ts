@@ -15,6 +15,7 @@ function explain(status: number, path: string) {
     : 'Please sign in again to continue.'
   if (status === 403) return 'Your session changed. Refresh the page and try again.'
   if (status === 409 && path === '/signup') return 'An account with this email already exists.'
+  if (status === 409 && path === '/cart/checkout') return 'Your cart changed. Review it before placing your order.'
   if (status === 400 && path === '/signup') return 'Please check your email, name and password.'
   if (status === 404) return 'This item is no longer available.'
   if (status === 429) return 'Too many attempts. Please wait a moment.'
@@ -82,5 +83,8 @@ export const api = {
   logout: () => write('/logout'),
   addItemToCart: (id: number) => write('/cart', { menu_id: id }),
   removeItem: (id: number) => write('/cart/' + id, undefined, 'DELETE'),
-  checkout: () => write('/cart/checkout'),
+  checkout: (cart: Cart) => write('/cart/checkout', {
+    total_price: cart.total_price,
+    quantities: Object.fromEntries(cart.order_items.map(item => [item.order_item_id, item.quantity])),
+  }),
 }

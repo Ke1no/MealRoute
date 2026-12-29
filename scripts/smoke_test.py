@@ -51,12 +51,14 @@ class Client:
         except HTTPError as error:
             response = error
         with response:
-            if response.status != status:
+            allowed = status if isinstance(status, tuple) else (status,)
+            if response.status not in allowed:
                 raise AssertionError(f"{method} {path} returned {response.status}, expected {status}")
             if path in ("/login", "/logout"):
                 self.token = None
             if method == "GET" and status == 200:
                 return json.load(response, parse_float=Decimal)
+            return response.status
 
     def duplicate_session(self):
         # Each worker owns a cookie jar but represents the same browser session.
@@ -120,6 +122,27 @@ def add_concurrently(client, payload):
     return workers
 
 
+def checkout_snapshot(client):
+    cart = client.request("GET", "/cart")
+    return {
+        "total_price": float(cart["total_price"]),
+        "quantities": {line["order_item_id"]: line["quantity"] for line in cart["order_items"]},
+    }
+
+
+def race_checkout(client):
+    expected = checkout_snapshot(client)
+    ready = Barrier(2, timeout=10)
+
+    def checkout(worker):
+        ready.wait()
+        return worker.request("POST", "/cart/checkout", expected, status=(200, 409))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = pool.map(checkout, [client.duplicate_session(), client.duplicate_session()])
+        assert sorted(statuses) == [200, 409], "Only one checkout may succeed"
+
+
 def run(base):
     first = Client(base)
     wait_until_ready(first)
@@ -157,12 +180,18 @@ def run(base):
     first.request("DELETE", f"/cart/{item['id']}", status=404)
     check_cart(first)
     first.request("POST", "/cart", payload)
-    first.request("POST", "/cart/checkout")
+    stale = checkout_snapshot(first)
+    first.request("POST", "/cart", payload)
+    first.request("POST", "/cart/checkout", stale, status=409)
+    first.request("POST", "/cart/checkout", {}, status=400)
+    check_cart(first, item, 2)
+    race_checkout(first)
+    first.request("POST", "/cart/checkout", status=409)
     check_cart(first)
     check_cart(second, item, 1)
     second.request("POST", "/cart/checkout")
     check_cart(second)
-    print("PASS: menus, validation, CSRF, sessions, concurrent cart writes, isolation, removal and checkout")
+    print("PASS: menus, validation, CSRF, sessions, concurrent cart writes, isolation, stale and simultaneous checkout")
 
 
 if __name__ == "__main__":

@@ -30,6 +30,9 @@ export async function verifySession(signal?: AbortSignal) {
 
 export const cartKey = (epoch: string) => ['cart', epoch] as const
 
+// Only invalidate other tabs. Each tab reads the cart from its authenticated session.
+export const cartChanges = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('mealroute.cart')
+
 export function useCartMutation<T>(perform: (input: T) => Promise<void>) {
   const client = useQueryClient()
   const epoch = sessionKey.useValue()
@@ -42,6 +45,7 @@ export function useCartMutation<T>(perform: (input: T) => Promise<void>) {
     retry: false,
     onSettled: async (_, error) => {
       if (epoch !== sessionKey.get()) return
+      if (!error) cartChanges?.postMessage(epoch)
       const queryKey = cartKey(epoch)
       if (error instanceof ApiError && error.status === 401) {
         await client.cancelQueries({ queryKey })
