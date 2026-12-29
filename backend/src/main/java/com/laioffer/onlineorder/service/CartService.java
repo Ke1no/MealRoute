@@ -96,7 +96,7 @@ public class CartService {
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cart is empty");
         }
-        // Bodyless requests remain supported for the course API. The UI always sends its snapshot.
+        // Older clients can omit the request body. The UI always sends a cart snapshot.
         if (expected != null) {
             Map<Long, Integer> quantities = expected.quantities();
             if (expected.totalPrice() == null || quantities == null) {

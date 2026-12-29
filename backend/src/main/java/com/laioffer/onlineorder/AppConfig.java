@@ -35,7 +35,7 @@ public class AppConfig {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    // The packaged SPA uses /api. Vite and direct course clients use the same endpoints without it.
+    // The packaged SPA uses /api. Vite and direct API clients use the same endpoints without it.
     @Bean
     @Order(1)
     SecurityFilterChain packagedApi(HttpSecurity http) throws Exception {
@@ -43,7 +43,7 @@ public class AppConfig {
     }
 
     @Bean
-    SecurityFilterChain courseApi(HttpSecurity http) throws Exception {
+    SecurityFilterChain directApi(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/images/**",
